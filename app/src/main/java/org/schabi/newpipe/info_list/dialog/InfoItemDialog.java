@@ -57,6 +57,9 @@ public final class InfoItemDialog {
         bannerView.setSelected(true);
 
         final TextView titleView = bannerView.findViewById(R.id.itemTitleView);
+        titleView.setSingleLine(false);
+        titleView.setEllipsize(null);
+        titleView.setHorizontalFadingEdgeEnabled(false);
         titleView.setText(info.getName());
 
         final TextView detailsView = bannerView.findViewById(R.id.itemAdditionalDetails);
