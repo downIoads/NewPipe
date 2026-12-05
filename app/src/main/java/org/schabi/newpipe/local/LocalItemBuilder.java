@@ -27,11 +27,20 @@ import org.schabi.newpipe.util.OnClickGesture;
 
 public class LocalItemBuilder {
     private final Context context;
+    private boolean showWatchLaterBadge = true;
 
     private OnClickGesture<LocalItem> onSelectedListener;
 
     public LocalItemBuilder(final Context context) {
         this.context = context;
+    }
+
+    public boolean shouldShowWatchLaterBadge() {
+        return showWatchLaterBadge;
+    }
+
+    void setShowWatchLaterBadge(final boolean show) {
+        showWatchLaterBadge = show;
     }
 
     public Context getContext() {

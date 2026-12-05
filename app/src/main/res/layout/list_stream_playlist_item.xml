@@ -21,6 +21,15 @@
         android:src="@drawable/placeholder_thumbnail_video"
         tools:ignore="RtlHardcoded" />
 
+    <org.schabi.newpipe.views.WatchLaterBadge
+        android:id="@+id/itemWatchLaterView"
+        style="@style/WatchLaterBadge"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_alignEnd="@id/itemThumbnailView"
+        android:layout_alignTop="@id/itemThumbnailView"
+        tools:visibility="visible" />
+
     <org.schabi.newpipe.views.NewPipeTextView
         android:id="@+id/itemDurationView"
         android:layout_width="wrap_content"

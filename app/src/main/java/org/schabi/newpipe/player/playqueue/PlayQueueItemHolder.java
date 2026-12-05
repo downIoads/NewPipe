@@ -7,6 +7,7 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.views.WatchLaterBadge;
 
 /**
  * Created by Christian Schabesberger on 01.08.16.
@@ -37,6 +38,7 @@ public class PlayQueueItemHolder extends RecyclerView.ViewHolder {
     public final TextView itemDurationView;
     final TextView itemAdditionalDetailsView;
 
+    final WatchLaterBadge watchLaterBadge;
     public final ImageView itemThumbnailView;
     final ImageView itemHandle;
 
@@ -48,6 +50,7 @@ public class PlayQueueItemHolder extends RecyclerView.ViewHolder {
         itemVideoTitleView = v.findViewById(R.id.itemVideoTitleView);
         itemDurationView = v.findViewById(R.id.itemDurationView);
         itemAdditionalDetailsView = v.findViewById(R.id.itemAdditionalDetails);
+        watchLaterBadge = v.findViewById(R.id.itemWatchLaterView);
         itemThumbnailView = v.findViewById(R.id.itemThumbnailView);
         itemHandle = v.findViewById(R.id.itemHandle);
     }

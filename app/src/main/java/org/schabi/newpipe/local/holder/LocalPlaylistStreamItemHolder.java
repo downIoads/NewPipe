@@ -25,12 +25,14 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.image.PicassoHelper;
 import org.schabi.newpipe.views.AnimatedProgressBar;
+import org.schabi.newpipe.views.WatchLaterBadge;
 
 import java.time.format.DateTimeFormatter;
 import java.time.OffsetDateTime;
 import java.util.concurrent.TimeUnit;
 
 public class LocalPlaylistStreamItemHolder extends LocalItemHolder {
+    private final WatchLaterBadge watchLaterBadge;
     public final ImageView itemThumbnailView;
     public final TextView itemVideoTitleView;
     private final TextView itemAdditionalDetailsView;
@@ -45,6 +47,7 @@ public class LocalPlaylistStreamItemHolder extends LocalItemHolder {
                                   final ViewGroup parent) {
         super(infoItemBuilder, layoutId, parent);
 
+        watchLaterBadge = itemView.findViewById(R.id.itemWatchLaterView);
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemVideoTitleView = itemView.findViewById(R.id.itemVideoTitleView);
         itemAdditionalDetailsView = itemView.findViewById(R.id.itemAdditionalDetails);
@@ -68,6 +71,11 @@ public class LocalPlaylistStreamItemHolder extends LocalItemHolder {
         final PlaylistStreamEntry item = (PlaylistStreamEntry) localItem;
 
         final StreamEntity stream = item.getStreamEntity();
+        if (itemBuilder.shouldShowWatchLaterBadge()) {
+            watchLaterBadge.bind(stream.getServiceId(), stream.getUrl());
+        } else {
+            watchLaterBadge.clear();
+        }
         itemVideoTitleView.setText(stream.getTitle());
         final boolean isLive = StreamTypeUtil.isLiveStream(stream.getStreamType());
         final boolean isUpcoming = stream.getContentAvailability()

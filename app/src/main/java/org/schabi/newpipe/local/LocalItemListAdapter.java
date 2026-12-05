@@ -102,6 +102,10 @@ public class LocalItemListAdapter extends RecyclerView.Adapter<RecyclerView.View
                 .withLocale(Localization.getPreferredLocale(context));
     }
 
+    public void setShowWatchLaterBadge(final boolean show) {
+        localItemBuilder.setShowWatchLaterBadge(show);
+    }
+
     public void setSelectedListener(final OnClickGesture<LocalItem> listener) {
         localItemBuilder.setOnItemSelectedListener(listener);
     }

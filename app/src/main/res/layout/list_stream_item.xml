@@ -20,16 +20,9 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <ImageView
+    <org.schabi.newpipe.views.WatchLaterBadge
         android:id="@+id/itemWatchLaterView"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_margin="2dp"
-        android:background="@drawable/watch_later_badge_background"
-        android:contentDescription="@string/in_watch_later"
-        android:padding="2dp"
-        android:src="@drawable/ic_bookmark_check"
-        android:visibility="gone"
+        style="@style/WatchLaterBadge"
         app:layout_constraintEnd_toEndOf="@id/itemThumbnailView"
         app:layout_constraintTop_toTopOf="@id/itemThumbnailView"
         tools:visibility="visible" />

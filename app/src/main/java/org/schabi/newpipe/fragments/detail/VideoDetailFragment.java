@@ -807,7 +807,8 @@ public final class VideoDetailFragment
         // Update title, url, uploader from the last item in the stack (it's current now)
         final boolean isPlayerStopped = !isPlayerAvailable() || player.isStopped();
         if (playQueueItem != null && isPlayerStopped) {
-            updateOverlayData(playQueueItem.getTitle(),
+            updateOverlayData(playQueueItem.getServiceId(), playQueueItem.getUrl(),
+                    playQueueItem.getTitle(),
                     playQueueItem.getUploader(), playQueueItem.getThumbnails());
         }
     }
@@ -1741,6 +1742,7 @@ public final class VideoDetailFragment
             return;
         }
 
+        binding.detailThumbnailImageViewBadge.clear();
         binding.detailThumbnailImageView.setImageDrawable(
                 AppCompatResources.getDrawable(requireContext(), imageResource));
         animate(binding.detailThumbnailImageView, false, 0, AnimationType.ALPHA,
@@ -1902,6 +1904,7 @@ public final class VideoDetailFragment
         }
 
         PicassoHelper.cancelTag(PICASSO_VIDEO_DETAILS_TAG);
+        binding.detailThumbnailImageViewBadge.clear();
         binding.detailThumbnailImageView.setImageBitmap(null);
         binding.detailSubChannelThumbnailView.setImageBitmap(null);
         logDetailLoadTrace("showLoading.end");
@@ -1997,13 +2000,14 @@ public final class VideoDetailFragment
         binding.detailSecondaryControlPanel.setVisibility(View.VISIBLE);
 
         checkUpdateProgressInfo(info);
+        binding.detailThumbnailImageViewBadge.bind(info.getServiceId(), info.getUrl());
         PicassoHelper.loadDetailsThumbnail(info.getThumbnails()).tag(PICASSO_VIDEO_DETAILS_TAG)
                 .into(binding.detailThumbnailImageView);
         showMetaInfoInTextView(info.getMetaInfo(), binding.detailMetaInfoTextView,
                 binding.detailMetaInfoSeparator, disposables);
 
         if (!isPlayerAvailable() || player.isStopped()) {
-            updateOverlayData(info.getName(), info.getUploaderName(), info.getThumbnails());
+            updateOverlayData(info);
         }
 
         if (!info.getErrors().isEmpty()) {
@@ -2321,7 +2325,7 @@ public final class VideoDetailFragment
             return;
         }
 
-        updateOverlayData(info.getName(), info.getUploaderName(), info.getThumbnails());
+        updateOverlayData(info);
         if (currentInfo != null && info.getUrl().equals(currentInfo.getUrl())) {
             return;
         }
@@ -2350,9 +2354,7 @@ public final class VideoDetailFragment
         if (binding != null) {
             setOverlayPlayPauseImage(false);
             if (currentInfo != null) {
-                updateOverlayData(currentInfo.getName(),
-                        currentInfo.getUploaderName(),
-                        currentInfo.getThumbnails());
+                updateOverlayData(currentInfo);
             }
             updateOverlayPlayQueueButtonVisibility();
         }
@@ -3052,7 +3054,7 @@ public final class VideoDetailFragment
         playerHolder.stopService();
         setInitialData(0, null, "", null);
         currentInfo = null;
-        updateOverlayData(null, null, List.of());
+        updateOverlayData(serviceId, null, null, null, List.of());
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -3258,11 +3260,23 @@ public final class VideoDetailFragment
         }
     }
 
-    private void updateOverlayData(@Nullable final String overlayTitle,
+    private void updateOverlayData(final StreamInfo info) {
+        updateOverlayData(info.getServiceId(), info.getUrl(), info.getName(),
+                info.getUploaderName(), info.getThumbnails());
+    }
+
+    private void updateOverlayData(final int streamServiceId,
+                                   @Nullable final String streamUrl,
+                                   @Nullable final String overlayTitle,
                                    @Nullable final String uploader,
                                    @NonNull final List<Image> thumbnails) {
         binding.overlayTitleTextView.setText(isEmpty(overlayTitle) ? "" : overlayTitle);
         binding.overlayChannelTextView.setText(isEmpty(uploader) ? "" : uploader);
+        if (streamUrl == null) {
+            binding.overlayThumbnailBadge.clear();
+        } else {
+            binding.overlayThumbnailBadge.bind(streamServiceId, streamUrl);
+        }
         binding.overlayThumbnail.setImageDrawable(null);
         PicassoHelper.loadDetailsThumbnail(thumbnails).tag(PICASSO_VIDEO_DETAILS_TAG)
                 .into(binding.overlayThumbnail);

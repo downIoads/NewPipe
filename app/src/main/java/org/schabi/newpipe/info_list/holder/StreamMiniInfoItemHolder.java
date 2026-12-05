@@ -22,6 +22,7 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.image.PicassoHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.views.AnimatedProgressBar;
+import org.schabi.newpipe.views.WatchLaterBadge;
 
 import java.util.concurrent.TimeUnit;
 
@@ -29,6 +30,7 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
 
 public class StreamMiniInfoItemHolder extends InfoItemHolder {
+    private final WatchLaterBadge watchLaterBadge;
     public final ImageView itemThumbnailView;
     public final TextView itemVideoTitleView;
     public final TextView itemUploaderView;
@@ -44,6 +46,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
                              final ViewGroup parent) {
         super(infoItemBuilder, layoutId, parent);
 
+        watchLaterBadge = itemView.findViewById(R.id.itemWatchLaterView);
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemVideoTitleView = itemView.findViewById(R.id.itemVideoTitleView);
         itemUploaderView = itemView.findViewById(R.id.itemUploaderView);
@@ -63,6 +66,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         }
         final StreamInfoItem item = (StreamInfoItem) infoItem;
 
+        watchLaterBadge.bind(item.getServiceId(), item.getUrl());
         itemVideoTitleView.setText(item.getName());
         scheduledTextHandler.removeCallbacks(scheduledTextUpdater);
         boundScheduledItem = item;

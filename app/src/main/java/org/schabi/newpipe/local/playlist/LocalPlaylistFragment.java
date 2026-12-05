@@ -151,6 +151,7 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
     @Override
     protected void initViews(final View rootView, final Bundle savedInstanceState) {
         super.initViews(rootView, savedInstanceState);
+        itemListAdapter.setShowWatchLaterBadge(!isWatchLater());
         setTitle(name);
     }
 

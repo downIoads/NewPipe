@@ -6,6 +6,7 @@
 
 package org.schabi.newpipe.database
 
+import androidx.lifecycle.map
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
@@ -61,6 +62,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun streamHistoryDAO(): StreamHistoryDAO
     abstract fun streamStateDAO(): StreamStateDAO
     abstract fun subscriptionDAO(): SubscriptionDAO
+
+    // Share one Room query across all visible stream thumbnails.
+    val watchLaterStreams by lazy { playlistStreamDAO().getWatchLaterStreams().map { it.toSet() } }
 
     companion object {
         const val DATABASE_NAME: String = "newpipe.db"

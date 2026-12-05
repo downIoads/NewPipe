@@ -19,6 +19,7 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.image.PicassoHelper;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.views.AnimatedProgressBar;
+import org.schabi.newpipe.views.WatchLaterBadge;
 
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,7 @@ import java.util.concurrent.TimeUnit;
  */
 
 public class LocalStatisticStreamItemHolder extends LocalItemHolder {
+    private final WatchLaterBadge watchLaterBadge;
     public final ImageView itemThumbnailView;
     public final TextView itemVideoTitleView;
     public final TextView itemUploaderView;
@@ -61,6 +63,7 @@ public class LocalStatisticStreamItemHolder extends LocalItemHolder {
                                    final ViewGroup parent) {
         super(infoItemBuilder, layoutId, parent);
 
+        watchLaterBadge = itemView.findViewById(R.id.itemWatchLaterView);
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemVideoTitleView = itemView.findViewById(R.id.itemVideoTitleView);
         itemUploaderView = itemView.findViewById(R.id.itemUploaderView);
@@ -88,6 +91,8 @@ public class LocalStatisticStreamItemHolder extends LocalItemHolder {
         }
         final StreamStatisticsEntry item = (StreamStatisticsEntry) localItem;
 
+        watchLaterBadge.bind(item.getStreamEntity().getServiceId(),
+                item.getStreamEntity().getUrl());
         itemVideoTitleView.setText(item.getStreamEntity().getTitle());
         itemUploaderView.setText(
                 Localization.truncateChannelName(item.getStreamEntity().getUploader()));

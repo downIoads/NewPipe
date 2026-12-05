@@ -6,6 +6,7 @@
 
 package org.schabi.newpipe.database.playlist.dao
 
+import androidx.lifecycle.LiveData
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
@@ -16,13 +17,26 @@ import org.schabi.newpipe.database.playlist.PlaylistDuplicatesEntry
 import org.schabi.newpipe.database.playlist.PlaylistMetadataEntry
 import org.schabi.newpipe.database.playlist.PlaylistStreamEntry
 import org.schabi.newpipe.database.playlist.model.PlaylistEntity.Companion.DEFAULT_THUMBNAIL_ID
+import org.schabi.newpipe.database.playlist.model.PlaylistEntity.Companion.WATCH_LATER_NAME
 import org.schabi.newpipe.database.playlist.model.PlaylistStreamEntity
+import org.schabi.newpipe.database.stream.StreamKey
 
 @Dao
 interface PlaylistStreamDAO : BasicDAO<PlaylistStreamEntity> {
 
     @Query("SELECT * FROM playlist_stream_join")
     override fun getAll(): Flowable<List<PlaylistStreamEntity>>
+
+    @Query(
+        """
+        SELECT DISTINCT s.service_id AS serviceId, s.url
+        FROM playlists p
+        JOIN playlist_stream_join j ON j.playlist_id = p.uid
+        JOIN streams s ON s.uid = j.stream_id
+        WHERE p.name = '$WATCH_LATER_NAME'
+        """
+    )
+    fun getWatchLaterStreams(): LiveData<List<StreamKey>>
 
     @Query("DELETE FROM playlist_stream_join")
     override fun deleteAll(): Int

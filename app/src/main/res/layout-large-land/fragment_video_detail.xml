@@ -59,6 +59,12 @@
                             tools:layout_height="200dp"
                             tools:src="@drawable/placeholder_thumbnail_video" />
 
+                        <org.schabi.newpipe.views.WatchLaterBadge
+                            android:id="@+id/detail_thumbnail_image_view_badge"
+                            style="@style/WatchLaterBadge"
+                            android:layout_gravity="top|end"
+                            tools:visibility="visible" />
+
                         <ImageView
                             android:id="@+id/detail_thumbnail_play_button"
                             android:layout_width="64dp"
@@ -631,6 +637,13 @@
             android:paddingRight="@dimen/video_item_search_padding"
             android:scaleType="fitCenter"
             android:src="@drawable/placeholder_thumbnail_video" />
+
+        <org.schabi.newpipe.views.WatchLaterBadge
+            android:id="@+id/overlay_thumbnail_badge"
+            style="@style/WatchLaterBadge"
+            android:layout_alignEnd="@id/overlay_thumbnail"
+            android:layout_alignTop="@id/overlay_thumbnail"
+            tools:visibility="visible" />
 
         <LinearLayout
             android:id="@+id/overlay_metadata_layout"
