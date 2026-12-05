@@ -127,11 +127,6 @@ public abstract class PlaylistDialog extends DialogFragment implements StateSave
         this.streamEntities = streamEntities;
     }
 
-    protected void notifyWatchLaterChanged() {
-        getParentFragmentManager().setFragmentResult(
-                WATCH_LATER_CHANGED_REQUEST_KEY, new Bundle());
-    }
-
     /*//////////////////////////////////////////////////////////////////////////
     // Dialog creation
     //////////////////////////////////////////////////////////////////////////*/

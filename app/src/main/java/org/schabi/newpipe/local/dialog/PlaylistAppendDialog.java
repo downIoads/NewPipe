@@ -2,6 +2,7 @@ package org.schabi.newpipe.local.dialog;
 
 import static org.schabi.newpipe.database.playlist.model.PlaylistEntity.DEFAULT_THUMBNAIL_ID;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -11,6 +12,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -19,6 +21,7 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.playlist.PlaylistDuplicatesEntry;
 import org.schabi.newpipe.database.playlist.model.PlaylistEntity;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
+import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.local.LocalItemListAdapter;
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager;
 
@@ -26,6 +29,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 
 public final class PlaylistAppendDialog extends PlaylistDialog {
@@ -162,26 +166,27 @@ public final class PlaylistAppendDialog extends PlaylistDialog {
             toastText = getString(R.string.playlist_add_stream_success);
         }
 
-        final Toast successToast = Toast.makeText(getContext(), toastText, Toast.LENGTH_SHORT);
-
-        playlistDisposables.add(manager.appendToPlaylist(playlist.getUid(), streams)
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(ignored -> {
-                    if (PlaylistEntity.isWatchLaterName(playlist.getOrderingName())) {
-                        notifyWatchLaterChanged();
-                    }
-                    successToast.show();
-
+        // The write and its result must survive dismissal of this dialog.
+        final FragmentManager resultManager = getParentFragmentManager();
+        final Context context = requireContext().getApplicationContext();
+        manager.appendToPlaylist(playlist.getUid(), streams)
+                .flatMapCompletable(ignored -> {
                     if (playlist.getThumbnailStreamId() != null
-                            && playlist.getThumbnailStreamId() == DEFAULT_THUMBNAIL_ID
-                    ) {
-                        playlistDisposables.add(manager
-                                .changePlaylistThumbnail(playlist.getUid(), streams.get(0).getUid(),
-                                        false)
-                                .observeOn(AndroidSchedulers.mainThread())
-                                .subscribe(ignore -> successToast.show()));
+                            && playlist.getThumbnailStreamId() == DEFAULT_THUMBNAIL_ID) {
+                        return manager.changePlaylistThumbnail(playlist.getUid(),
+                                streams.get(0).getUid(), false).ignoreElement();
                     }
-                }));
+                    return Completable.complete();
+                })
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(() -> {
+                    if (PlaylistEntity.isWatchLaterName(playlist.getOrderingName())
+                            && !resultManager.isDestroyed()) {
+                        resultManager.setFragmentResult(WATCH_LATER_CHANGED_REQUEST_KEY,
+                                new Bundle());
+                    }
+                    Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show();
+                }, error -> ErrorUtil.showUiErrorSnackbar(context, "Adding to playlist", error));
 
         requireDialog().dismiss();
     }
