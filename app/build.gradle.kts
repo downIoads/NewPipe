@@ -302,6 +302,7 @@ sonar {
 }
 
 dependencies {
+    implementation(project(":fasttranslation"))
     /** Desugaring **/
     coreLibraryDesugaring(libs.android.desugar)
 

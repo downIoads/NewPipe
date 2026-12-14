@@ -142,7 +142,7 @@ public final class CommentRepliesFragment
             // screen, show the translated text here too — and start an
             // auto-translate session so visible replies translate themselves.
             final TranslationManager mgr = TranslationManager.getInstance(requireContext());
-            final String parentKey = parentTranslationKey(item);
+            final String parentKey = mgr.commentKey(item);
             final String cachedTranslation = mgr.getCachedTranslation(parentKey);
             final boolean parentWasTranslated =
                     cachedTranslation != null && mgr.isShowingTranslation(parentKey);
@@ -163,16 +163,6 @@ public final class CommentRepliesFragment
         };
     }
 
-    private static String parentTranslationKey(@NonNull final CommentsInfoItem item) {
-        final String id = item.getCommentId();
-        if (id != null && !id.isEmpty()) {
-            return id;
-        }
-        final String url = item.getUrl() != null ? item.getUrl() : "";
-        final String text = item.getCommentText() != null
-                ? item.getCommentText().getContent() : "";
-        return url + "#" + text.hashCode();
-    }
 
 
     /*//////////////////////////////////////////////////////////////////////////

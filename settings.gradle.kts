@@ -23,6 +23,7 @@ dependencyResolutionManagement {
     }
 }
 include (":app")
+include(":fasttranslation")
 
 // If a local copy of NewPipe Extractor exists next to this project, use it automatically.
 // Otherwise, the remote dependency from JitPack is used.

@@ -1,0 +1,54 @@
+--- a/inference/marian-fork/CMakeLists.txt
++++ b/inference/marian-fork/CMakeLists.txt
+@@ -195,8 +195,7 @@
+ message(STATUS "Project name: ${PROJECT_NAME}")
+ message(STATUS "Project version: ${PROJECT_VERSION_STRING_FULL}")
+ 
+-execute_process(COMMAND git submodule update --init --recursive --no-fetch
+-                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
++# Inference dependencies are initialized by the Android build.
+ 
+ # Note that with CMake MSVC build, the option CMAKE_BUILD_TYPE is automatically derived from the key
+ # 'configurationType' in CMakeSettings.json configurations
+--- a/inference/marian-fork/src/tensors/cpu/prod_blas.h
++++ b/inference/marian-fork/src/tensors/cpu/prod_blas.h
+@@ -53,7 +53,9 @@
+                     const float beta,
+                     float *C,
+                     const int ldc) {
+-  ruy::Context context;
++  // Keep the allocator and worker pool across matrix multiplies.
++  static thread_local ruy::Context context;
++  context.set_max_num_threads(2);
+ 
+   // If we need to transpose, we can swap dimensions in layout claim the matrix
+   // is just column-major. Set ordering so transpose.
+--- a/inference/marian-fork/src/tensors/cpu/ruy_interface.h
++++ b/inference/marian-fork/src/tensors/cpu/ruy_interface.h
+@@ -205,7 +205,9 @@
+       // The following is adapted from
+       // https://github.com/google/ruy/blob/878283640de7946a43053e8ebf4f15114fbc9156/example/example.cc#L129-L152
+ 
+-      ruy::Context context;
++      // Keep the allocator and worker pool across matrix multiplies.
++      static thread_local ruy::Context context;
++      context.set_max_num_threads(2);
+       ruy::Matrix<std::int8_t> lhs;
+       ruy::MakeSimpleLayout(rows_A, width, ruy::Order::kRowMajor, lhs.mutable_layout());
+       lhs.set_data(input_A_prepared);
+--- a/inference/src/translator/translation_model.cpp
++++ b/inference/src/translator/translation_model.cpp
+@@ -51,6 +51,13 @@
+     // In this case, the loadpath does not load shortlist.
+     shortlistGenerator_ = nullptr;
+   }
++
++  // NewPipe opens its single-replica model on the inference thread. Finish
++  // loading here so open time and per-comment inference can be measured separately.
++  if (replicas == 1) {
++    loadBackend(0);
++    backend_[0].initialized = true;
++  }
+ }
+ 
+ void TranslationModel::loadBackend(size_t idx) {

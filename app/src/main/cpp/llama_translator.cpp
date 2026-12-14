@@ -5,6 +5,7 @@
 #include <android/log.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <mutex>
 #include <atomic>
 #include <cstring>
@@ -26,6 +27,7 @@ namespace {
         llama_model   *model = nullptr;
         llama_context *ctx   = nullptr;
         const llama_vocab *vocab = nullptr;
+        std::vector<llama_token> previousPrompt;
         std::mutex mu;
         std::atomic<bool> cancel{false};
     };
@@ -77,6 +79,7 @@ Java_org_schabi_newpipe_translation_LlamaTranslator_nativeLoad(
         g_state.model = nullptr;
     }
     g_state.vocab = nullptr;
+    g_state.previousPrompt.clear();
 
     const std::string path = jstr(env, jpath);
     LOGI("loading model from %s", path.c_str());
@@ -164,6 +167,7 @@ Java_org_schabi_newpipe_translation_LlamaTranslator_nativeRelease(JNIEnv *, jcla
     if (g_state.ctx)   { llama_free(g_state.ctx); g_state.ctx = nullptr; }
     if (g_state.model) { llama_model_free(g_state.model); g_state.model = nullptr; }
     g_state.vocab = nullptr;
+    g_state.previousPrompt.clear();
     LOGI("model released");
 }
 
@@ -274,13 +278,28 @@ Java_org_schabi_newpipe_translation_LlamaTranslator_nativeTranslate(
     tokens.resize(n_prompt);
     LOGI("nativeTranslate: tokenized to %d tokens", n_prompt);
 
-    llama_memory_clear(llama_get_memory(g_state.ctx), true);
+    // Keep the shared instructions in the KV cache. Decode at least the last
+    // input token so sampling always sees logits for this request.
+    const auto memory = llama_get_memory(g_state.ctx);
+    int prefix = 0;
+    const int limit = std::min(n_prompt - 1, (int) g_state.previousPrompt.size());
+    while (prefix < limit && tokens[prefix] == g_state.previousPrompt[prefix]) {
+        ++prefix;
+    }
+    if (prefix == 0 || llama_memory_seq_pos_min(memory, 0) != 0
+            || llama_memory_seq_pos_max(memory, 0) < prefix - 1
+            || !llama_memory_seq_rm(memory, 0, prefix, -1)) {
+        llama_memory_clear(memory, false);
+        prefix = 0;
+    }
+    g_state.previousPrompt.clear();
+    LOGI("nativeTranslate: reused %d/%d prompt tokens", prefix, n_prompt);
 
     const int n_batch = (int) llama_n_batch(g_state.ctx);
     LOGI("nativeTranslate: decoding prompt in batches of %d", n_batch);
     const int64_t t_prompt_start = now_ms();
-    int n_past = 0;
-    for (int i = 0; i < (int) tokens.size(); i += n_batch) {
+    int n_past = prefix;
+    for (int i = prefix; i < (int) tokens.size(); i += n_batch) {
         const int chunk = std::min(n_batch, (int) tokens.size() - i);
         llama_batch batch = llama_batch_get_one(tokens.data() + i, chunk);
         const int rc = llama_decode(g_state.ctx, batch);
@@ -291,6 +310,7 @@ Java_org_schabi_newpipe_translation_LlamaTranslator_nativeTranslate(
         n_past += chunk;
         LOGI("nativeTranslate: prompt decode progress %d/%d", n_past, n_prompt);
     }
+    g_state.previousPrompt = tokens;
     const int64_t t_prompt_done = now_ms();
     LOGI("nativeTranslate: prompt decode took %lld ms",
          (long long) (t_prompt_done - t_prompt_start));

@@ -1520,6 +1520,7 @@
 
     <!-- Comment translation -->
     <string name="translation_enabled_key">translation_enabled</string>
+    <string name="translation_fast_key" translatable="false">translation_fast_models</string>
     <string name="translation_model_uri_key">translation_model_uri</string>
     <string name="translation_model_path_key">translation_model_path</string>
     <string name="translation_target_language_key">translation_target_language</string>

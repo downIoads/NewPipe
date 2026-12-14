@@ -3,6 +3,7 @@ package org.schabi.newpipe.info_list.holder;
 import static org.schabi.newpipe.util.ServiceHelper.getServiceById;
 import static org.schabi.newpipe.util.text.TouchUtils.getOffsetForHorizontalLine;
 
+import android.os.SystemClock;
 import android.text.Spanned;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
@@ -16,6 +17,8 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.text.HtmlCompat;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.fragment.app.FragmentActivity;
 
 import org.schabi.newpipe.R;
@@ -218,23 +221,10 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         }
     }
 
-    private static String translationKey(@NonNull final CommentsInfoItem item) {
-        // Comments on the same video share item.getUrl() (it's the video URL),
-        // so we MUST key on the per-comment id to avoid translation results
-        // bleeding between comments. Fall back to a content hash when the
-        // service didn't provide a stable id.
-        final String id = item.getCommentId();
-        if (id != null && !id.isEmpty()) {
-            return id;
-        }
-        final String url = item.getUrl() != null ? item.getUrl() : "";
-        final String text = item.getCommentText() != null
-                ? item.getCommentText().getContent() : "";
-        return url + "#" + text.hashCode();
-    }
 
     private void setupTranslateButton(@NonNull final CommentsInfoItem item) {
         if (!TranslationManager.isEnabled(itemBuilder.getContext())) {
+            translateButton.setTag(null);
             translateButton.setVisibility(View.GONE);
             translateButton.setOnClickListener(null);
             return;
@@ -243,7 +233,8 @@ public class CommentInfoItemHolder extends InfoItemHolder {
 
         final TranslationManager mgr =
                 TranslationManager.getInstance(itemBuilder.getContext());
-        final String key = translationKey(item);
+        final String key = mgr.commentKey(item);
+        translateButton.setTag(key);
 
         // Restore prior toggle state across RecyclerView rebinds.
         final String cached = mgr.getCachedTranslation(key);
@@ -278,14 +269,6 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     private void onTranslateClicked(@NonNull final CommentsInfoItem item,
                                     @NonNull final TranslationManager mgr,
                                     @NonNull final String key) {
-        final String modelUri =
-                TranslationManager.getModelUriString(itemBuilder.getContext());
-        if (modelUri == null || modelUri.isEmpty()) {
-            Toast.makeText(itemBuilder.getContext(),
-                    R.string.translation_no_model, Toast.LENGTH_LONG).show();
-            return;
-        }
-
         // Toggle back to the original.
         if (mgr.isShowingTranslation(key)) {
             mgr.setShowingTranslation(key, false);
@@ -310,13 +293,22 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         translateButton.setText(R.string.translation_action_translating);
         mgr.markInFlight(key);
 
-        final String src = item.getCommentText() != null
-                ? item.getCommentText().getContent() : "";
+        final long started = SystemClock.elapsedRealtime();
+        final Description description = item.getCommentText();
+        final String src;
+        if (description == null) {
+            src = "";
+        } else if (description.getType() == Description.HTML) {
+            src = HtmlCompat.fromHtml(description.getContent(),
+                    HtmlCompat.FROM_HTML_MODE_COMPACT).toString();
+        } else {
+            src = description.getContent();
+        }
 
         mgr.translateAsync(src, new TranslationManager.Callback() {
             @Override
             public void onSuccess(@NonNull final String translated) {
-                final String currentKey = translationKey(item);
+                final Object currentKey = translateButton.getTag();
                 android.util.Log.i("CommentTranslate",
                         "onSuccess: translatedLen=" + translated.length()
                                 + " bindKey=" + key + " currentKey=" + currentKey
@@ -334,14 +326,22 @@ public class CommentInfoItemHolder extends InfoItemHolder {
                         new Description(translated, Description.PLAIN_TEXT));
                 textEllipsizer.expand();
                 translateButton.setText(R.string.translation_action_show_original);
-                android.util.Log.i("CommentTranslate",
-                        "onSuccess: UI updated to translated text");
+                OneShotPreDrawListener.add(itemContentView, () -> {
+                    if (key.equals(translateButton.getTag())) {
+                        android.util.Log.i("CommentTranslate", "translationPreDraw chars="
+                                + src.length() + " elapsedMs="
+                                + (SystemClock.elapsedRealtime() - started));
+                    }
+                });
             }
 
             @Override
             public void onFailure(@NonNull final String error) {
                 android.util.Log.w("CommentTranslate", "onFailure: " + error);
                 mgr.markDone(key);
+                if (!key.equals(translateButton.getTag())) {
+                    return;
+                }
                 translateButton.setEnabled(true);
                 translateButton.setText(R.string.translation_action_translate);
                 Toast.makeText(itemBuilder.getContext(),

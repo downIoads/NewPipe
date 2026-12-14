@@ -18,6 +18,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.translation.TranslationManager;
 
 import java.io.File;
 
@@ -51,6 +52,9 @@ public class TranslationSettingsFragment extends BasePreferenceFragment {
                         .putString(getString(R.string.translation_model_path_key),
                                 resolved)
                         .apply();
+                final TranslationManager manager = TranslationManager.getInstance(requireContext());
+                manager.shutdown();
+                manager.clearCache();
                 updateSummaries();
             });
 
@@ -58,6 +62,14 @@ public class TranslationSettingsFragment extends BasePreferenceFragment {
     public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
         addPreferencesFromResourceRegistry();
 
+        final Preference fast = findPreference(getString(R.string.translation_fast_key));
+        if (fast != null) {
+            fast.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+            fast.setOnPreferenceChangeListener((pref, value) -> {
+                TranslationManager.getInstance(requireContext()).shutdown();
+                return true;
+            });
+        }
         modelPref = findPreference(getString(R.string.translation_model_uri_key));
         grantStoragePref = findPreference("translation_grant_storage");
         updateSummaries();

@@ -11,6 +11,13 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="@string/translation_fast_key"
+        android:summary="@string/translation_fast_summary"
+        android:title="@string/translation_fast_title"
+        app:iconSpaceReserved="false" />
+
     <Preference
         android:key="translation_grant_storage"
         android:title="@string/translation_grant_storage_title"

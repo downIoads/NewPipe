@@ -3,6 +3,7 @@ package org.schabi.newpipe.translation;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.text.TextUtils;
 import android.util.Log;
@@ -13,6 +14,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -26,13 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
- * High-level entry point for translating short pieces of text via the
- * llama.cpp-backed TranslateGemma model.
- *
- * The model is loaded lazily on the first translation request and kept resident
- * until {@link #shutdown()} is called or the process exits. Translation runs on
- * a dedicated single-thread executor so concurrent requests are serialised
- * (the underlying {@code llama_context} is not thread-safe).
+ * Serializes access to the on-device comment translation models. When fast packs are
+ * enabled, supported language pairs use Bergamot and other pairs use the selected GGUF.
  */
 public final class TranslationManager {
 
@@ -51,6 +48,8 @@ public final class TranslationManager {
                 t.setPriority(Thread.NORM_PRIORITY - 1);
                 return t;
             });
+
+    @Nullable private BergamotTranslator fastTranslator;
 
     private final AtomicBoolean loaded = new AtomicBoolean(false);
 
@@ -83,9 +82,6 @@ public final class TranslationManager {
 
     private TranslationManager(final Context context) {
         this.appContext = context.getApplicationContext();
-        if (LlamaTranslator.isLibAvailable()) {
-            LlamaTranslator.nativeBackendInit();
-        }
     }
 
     public static TranslationManager getInstance(@NonNull final Context context) {
@@ -126,6 +122,25 @@ public final class TranslationManager {
         }
         return prefs.getString(
                 context.getString(R.string.translation_model_uri_key), null);
+    }
+
+    private boolean fastModelsEnabled() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && PreferenceManager.getDefaultSharedPreferences(appContext)
+                        .getBoolean(appContext.getString(R.string.translation_fast_key), false);
+    }
+
+    // The comment list and replies header must agree on the active translation.
+    public String commentKey(@NonNull final CommentsInfoItem item) {
+        final String prefix = getTargetLanguage(appContext) + (fastModelsEnabled()
+                ? "/fast/" : "/gguf/");
+        final String id = item.getCommentId();
+        if (!TextUtils.isEmpty(id)) {
+            return prefix + id;
+        }
+        final String text = item.getCommentText() != null
+                ? item.getCommentText().getContent() : "";
+        return prefix + item.getUrl() + "#" + text.hashCode();
     }
 
     public boolean isModelLoaded() {
@@ -209,8 +224,27 @@ public final class TranslationManager {
                                @NonNull final Callback callback) {
         final String target = getTargetLanguage(appContext);
         final String src = text;
+        final boolean useFastModels = fastModelsEnabled();
 
         executor.execute(() -> {
+            if (useFastModels) {
+                try {
+                    if (fastTranslator == null) {
+                        fastTranslator = new BergamotTranslator(appContext);
+                    }
+                    final String translated = fastTranslator.translateComment(src, target);
+                    if (translated != null) {
+                        postSuccess(callback, translated);
+                        return;
+                    }
+                } catch (final Exception | LinkageError e) {
+                    Log.w(TAG, "Fast translation unavailable", e);
+                    if (TextUtils.isEmpty(getModelUriString(appContext))) {
+                        postFailure(callback, e.toString());
+                        return;
+                    }
+                }
+            }
             try {
                 ensureLoadedBlocking();
             } catch (final Exception e) {
@@ -257,7 +291,7 @@ public final class TranslationManager {
             }
             final String uriStr = getModelUriString(appContext);
             if (TextUtils.isEmpty(uriStr)) {
-                throw new IOException("No translation model selected in settings");
+                throw new IOException(appContext.getString(R.string.translation_no_model));
             }
             final String path;
             // If the stored value already looks like a real filesystem path,
@@ -272,6 +306,7 @@ public final class TranslationManager {
             final int threads = Math.min(
                     4, Math.max(2, Runtime.getRuntime().availableProcessors() / 2));
 
+            LlamaTranslator.nativeBackendInit();
             final boolean ok = LlamaTranslator.nativeLoad(path, N_CTX, threads);
             if (!ok) {
                 throw new IOException("Failed to load model from " + path);
@@ -305,7 +340,13 @@ public final class TranslationManager {
     /** Free native resources. Safe to call from any thread. */
     public void shutdown() {
         executor.execute(() -> {
-            LlamaTranslator.nativeRelease();
+            if (fastTranslator != null) {
+                fastTranslator.release();
+                fastTranslator = null;
+            }
+            if (loaded.get()) {
+                LlamaTranslator.nativeRelease();
+            }
             loaded.set(false);
             if (modelFd != null) {
                 try {
