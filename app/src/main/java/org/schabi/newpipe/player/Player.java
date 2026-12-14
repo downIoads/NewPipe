@@ -295,6 +295,10 @@ public final class Player implements PlaybackListener, Listener {
     private final SerialDisposable progressUpdateDisposable = new SerialDisposable();
     @NonNull
     private final SerialDisposable diskCachePreloadDisposable = new SerialDisposable();
+    // Wall-clock playback time. Leave enough headroom to release an in-flight CDN read
+    // when the foreground buffer starts draining, without restarting the writer on every load.
+    private static final long DISK_PRELOAD_START_AHEAD_MS = 30_000;
+    private static final long DISK_PRELOAD_YIELD_AHEAD_MS = 15_000;
     // Cache key of the stream backing the seekbar timeline (the video stream, or audio for
     // audio-only playback). Used to surface on-disk prefetch progress as the secondary seekbar.
     @Nullable
@@ -987,7 +991,7 @@ public final class Player implements PlaybackListener, Listener {
                 + " currentState=" + currentState);
         sponsorBlockController.reset();
         UIs.call(PlayerUi::destroyPlayer);
-        diskCachePreloadDisposable.set(null);
+        resetDiskCachePreload();
 
         if (!exoPlayerIsNull()) {
             simpleExoPlayer.removeAnalyticsListener(lagProbeAnalyticsListener);
@@ -1413,6 +1417,7 @@ public final class Player implements PlaybackListener, Listener {
         int bufferPercent = simpleExoPlayer.getBufferedPercentage();
         final String key = diskPreloadProgressKey;
         if (key != null) {
+            updateDiskCachePreload();
             final int diskPercent = Math.round(PlayerDataSource.getDiskCacheProgress(key) * 100);
             logPlaybackStateProbe(key);
             if (diskPercent > bufferPercent) {
@@ -1572,6 +1577,7 @@ public final class Player implements PlaybackListener, Listener {
                 + " isPrepared=" + isPrepared
                 + " playQueueNull=" + (playQueue == null));
         updatePlaybackState(getPlayWhenReady(), playbackState);
+        updateDiskCachePreload();
     }
 
     private void updatePlaybackState(final boolean playWhenReady, final int playbackState) {
@@ -1769,6 +1775,7 @@ public final class Player implements PlaybackListener, Listener {
 
         currentItem = null;
         currentMetadata = null;
+        resetDiskCachePreload();
         simpleExoPlayer.stop();
         isPrepared = false;
 
@@ -2080,22 +2087,27 @@ public final class Player implements PlaybackListener, Listener {
                 if (previousInfo == null || !previousInfo.getUrl().equals(info.getUrl())) {
                     // only update with the new stream info if it has actually changed
                     updateMetadataWith(info);
-                    startDiskCachePreload(currentMetadata);
+                    prepareDiskCachePreload(currentMetadata);
                 } else if (previousAudioTrack == null
                         || tag.getMaybeAudioTrack()
                         .map(t -> t.getSelectedAudioStreamIndex()
                                 != previousAudioTrack.getSelectedAudioStreamIndex())
                         .orElse(false)) {
                     notifyAudioTrackUpdateToListeners();
-                    startDiskCachePreload(currentMetadata);
+                    prepareDiskCachePreload(currentMetadata);
                 }
             });
         });
         sponsorBlockController.onProgress();
     }
 
-    private void startDiskCachePreload(@NonNull final MediaItemTag tag) {
+    private void resetDiskCachePreload() {
+        diskPreloadProgressKey = null;
         diskCachePreloadDisposable.set(null);
+    }
+
+    private void prepareDiskCachePreload(@NonNull final MediaItemTag tag) {
+        resetDiskCachePreload();
 
         if (StreamTypeUtil.isLiveStream(tag.getStreamType())) {
             return;
@@ -2117,6 +2129,37 @@ public final class Player implements PlaybackListener, Listener {
         // same stable key playback uses, so the progress reflects the shared cache entry.
         diskPreloadProgressKey = PlayerDataSource.diskCacheKeyOf(info, streams.get(0));
 
+        updateDiskCachePreload();
+    }
+
+    private void updateDiskCachePreload() {
+        if (diskPreloadProgressKey == null || currentMetadata == null || exoPlayerIsNull()) {
+            return;
+        }
+
+        final long bufferedPosition = simpleExoPlayer.getBufferedPosition();
+        final long duration = simpleExoPlayer.getDuration();
+        final boolean fullyBuffered = duration != C.TIME_UNSET && bufferedPosition >= duration;
+        final boolean ready = simpleExoPlayer.getPlaybackState()
+                == com.google.android.exoplayer2.Player.STATE_READY;
+        final long aheadMs = (long) ((bufferedPosition - simpleExoPlayer.getCurrentPosition())
+                / getPlaybackSpeed());
+        final Disposable preload = diskCachePreloadDisposable.get();
+        if (preload != null) {
+            if (!preload.isDisposed()
+                    && (!ready || (!fullyBuffered && aheadMs < DISK_PRELOAD_YIELD_AHEAD_MS))) {
+                Log.d(TAG, "Disk preload - yielding to playback aheadMs=" + aheadMs);
+                // CacheWriter commits the partial span on close and skips it when resumed.
+                diskCachePreloadDisposable.set(null);
+            }
+        } else if (ready && (fullyBuffered || aheadMs >= DISK_PRELOAD_START_AHEAD_MS)) {
+            currentMetadata.getMaybeStreamInfo().ifPresent(info ->
+                    startDiskCachePreload(info, getStreamsToDiskPreload(currentMetadata)));
+        }
+    }
+
+    private void startDiskCachePreload(@NonNull final StreamInfo info,
+                                       @NonNull final List<Stream> streams) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final AtomicReference<CacheWriter> activeWriter = new AtomicReference<>();
         final Disposable disposable = Completable.fromAction(() -> {
@@ -2131,6 +2174,9 @@ public final class Player implements PlaybackListener, Listener {
                         }
 
                         activeWriter.set(writer);
+                        if (cancelled.get()) {
+                            return;
+                        }
                         Log.d(TAG, "Disk preload - start stream=" + stream.getClass()
                                 .getSimpleName() + " title=" + info.getName());
                         writer.cache();
