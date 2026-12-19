@@ -14,6 +14,8 @@ import com.google.android.exoplayer2.upstream.cache.CacheDataSource;
 import com.google.android.exoplayer2.upstream.cache.CacheKeyFactory;
 import com.google.android.exoplayer2.upstream.cache.SimpleCache;
 
+import org.schabi.newpipe.player.datasource.YoutubeStreamRefresh;
+
 final class CacheFactory implements DataSource.Factory {
     private static final String TAG = "CacheFactory";
     // NOTE: FLAG_BLOCK_ON_CACHE is deliberately NOT set. SimpleCache allows only one writer per
@@ -37,6 +39,11 @@ final class CacheFactory implements DataSource.Factory {
         this.transferListener = transferListener;
         this.cache = cache;
         this.upstreamDataSourceFactory = upstreamDataSourceFactory;
+    }
+
+    CacheFactory withRefresh(final YoutubeStreamRefresh refresh) {
+        return new CacheFactory(context, transferListener, cache,
+                () -> refresh.wrap(upstreamDataSourceFactory.createDataSource()));
     }
 
     @NonNull

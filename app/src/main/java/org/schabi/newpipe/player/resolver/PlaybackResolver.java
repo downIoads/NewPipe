@@ -574,7 +574,9 @@ public interface PlaybackResolver extends Resolver<StreamInfo, MediaSource> {
             final Stream stream,
             final String cacheKey,
             final MediaItemTag metadata) {
-        return dataSource.getYoutubeDashMediaSourceFactory().createMediaSource(dashManifest,
+        final StreamInfo info = stream.getDeliveryMethod() == DeliveryMethod.PROGRESSIVE_HTTP
+                ? metadata.getMaybeStreamInfo().orElse(null) : null;
+        return dataSource.getYoutubeDashMediaSourceFactory(info).createMediaSource(dashManifest,
                 new MediaItem.Builder()
                         .setTag(metadata)
                         .setUri(Uri.parse(stream.getContent()))
@@ -587,7 +589,8 @@ public interface PlaybackResolver extends Resolver<StreamInfo, MediaSource> {
             final Stream stream,
             final String cacheKey,
             final MediaItemTag metadata) {
-        return dataSource.getYoutubeProgressiveMediaSourceFactory()
+        return dataSource.getYoutubeProgressiveMediaSourceFactory(
+                        metadata.getMaybeStreamInfo().orElse(null))
                 .createMediaSource(new MediaItem.Builder()
                         .setTag(metadata)
                         .setUri(Uri.parse(stream.getContent()))

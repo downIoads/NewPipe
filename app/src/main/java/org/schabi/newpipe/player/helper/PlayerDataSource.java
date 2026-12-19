@@ -39,11 +39,13 @@ import org.schabi.newpipe.extractor.stream.Stream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.player.datasource.NonUriHlsDataSourceFactory;
 import org.schabi.newpipe.player.datasource.YoutubeHttpDataSource;
+import org.schabi.newpipe.player.datasource.YoutubeStreamRefresh;
 import org.schabi.newpipe.player.resolver.PlaybackResolver;
 
 import java.io.File;
 import java.util.Locale;
 import java.util.NavigableSet;
+import java.util.WeakHashMap;
 
 public class PlayerDataSource {
     public static final String TAG = PlayerDataSource.class.getSimpleName();
@@ -208,14 +210,29 @@ public class PlayerDataSource {
         return new HlsMediaSource.Factory(ytHlsCacheDataSourceFactory);
     }
 
-    public DashMediaSource.Factory getYoutubeDashMediaSourceFactory() {
-        return new DashMediaSource.Factory(
-                getDefaultDashChunkSourceFactory(ytDashCacheDataSourceFactory),
-                ytDashCacheDataSourceFactory);
+    // A queued item may be loading alongside the current one. Never share signed URLs across
+    // extractions or retain the StreamInfo after the media source has been released.
+    private final WeakHashMap<StreamInfo, YoutubeStreamRefresh> refreshes = new WeakHashMap<>();
+
+    private synchronized CacheFactory withRefresh(final CacheFactory factory,
+                                                   @Nullable final StreamInfo info) {
+        if (info == null) {
+            return factory;
+        }
+        return factory.withRefresh(refreshes.computeIfAbsent(info,
+                item -> new YoutubeStreamRefresh(item.getUrl(), item.getId())));
     }
 
-    public ProgressiveMediaSource.Factory getYoutubeProgressiveMediaSourceFactory() {
-        return new ProgressiveMediaSource.Factory(ytProgressiveDashCacheDataSourceFactory)
+    public DashMediaSource.Factory getYoutubeDashMediaSourceFactory(
+            @Nullable final StreamInfo info) {
+        final CacheFactory factory = withRefresh(ytDashCacheDataSourceFactory, info);
+        return new DashMediaSource.Factory(getDefaultDashChunkSourceFactory(factory), factory);
+    }
+
+    public ProgressiveMediaSource.Factory getYoutubeProgressiveMediaSourceFactory(
+            @Nullable final StreamInfo info) {
+        return new ProgressiveMediaSource.Factory(
+                withRefresh(ytProgressiveDashCacheDataSourceFactory, info))
                 .setContinueLoadingCheckIntervalBytes(progressiveLoadIntervalBytes);
     }
     //endregion
@@ -305,7 +322,8 @@ public class PlayerDataSource {
         }
 
         final CacheFactory factory = info.getService() == ServiceList.YouTube
-                ? ytProgressiveDashCacheDataSourceFactory : cacheDataSourceFactory;
+                ? withRefresh(ytProgressiveDashCacheDataSourceFactory, info)
+                : cacheDataSourceFactory;
         final String key = PlaybackResolver.cacheKeyOf(info, stream);
         final DataSpec dataSpec = new DataSpec.Builder()
                 .setUri(Uri.parse(stream.getContent()))
