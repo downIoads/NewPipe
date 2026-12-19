@@ -41,7 +41,8 @@ import java.util.Arrays;
   */
 public final class FocusAwareSeekBar extends AppCompatSeekBar {
     private float[] sponsorBlockMarkers = new float[0];
-    private final Paint sponsorBlockPaint = new Paint();
+    private float[] chapterMarkers = new float[0];
+    private final Paint markerPaint = new Paint();
 
     /**
      * Updates colored segments, preserving positions through resizing and rotation.
@@ -54,24 +55,41 @@ public final class FocusAwareSeekBar extends AppCompatSeekBar {
         }
     }
 
+    /**
+     * @param markers chapter boundaries as fractions of the seekable duration
+     */
+    public void setChapterMarkers(final float[] markers) {
+        if (!Arrays.equals(chapterMarkers, markers)) {
+            chapterMarkers = markers.clone();
+            invalidate();
+        }
+    }
+
     @Override
     protected synchronized void onDraw(final Canvas canvas) {
         super.onDraw(canvas);
-        if (sponsorBlockMarkers.length == 0) {
+        if (sponsorBlockMarkers.length == 0 && chapterMarkers.length == 0) {
             return;
         }
-        sponsorBlockPaint.setColor(getResources().getColor(R.color.sponsor_block_segment));
+        markerPaint.setColor(getResources().getColor(R.color.sponsor_block_segment));
         final float width = getWidth() - getPaddingLeft() - getPaddingRight();
         final float center = (getHeight() + getPaddingTop() - getPaddingBottom()) / 2f;
-        final float halfHeight = 2 * getResources().getDisplayMetrics().density;
+        final boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        final float density = getResources().getDisplayMetrics().density;
+        final float halfHeight = 2 * density;
         for (int i = 0; i + 1 < sponsorBlockMarkers.length; i += 2) {
             final float start = sponsorBlockMarkers[i];
             final float end = sponsorBlockMarkers[i + 1];
-            final boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
             final float left = getPaddingLeft() + width * (rtl ? 1 - end : start);
             final float right = getPaddingLeft() + width * (rtl ? 1 - start : end);
-            canvas.drawRect(left, center - halfHeight, right, center + halfHeight,
-                    sponsorBlockPaint);
+            canvas.drawRect(left, center - halfHeight, right, center + halfHeight, markerPaint);
+        }
+        // Narrow breaks across both the buffered track and any SponsorBlock segments.
+        markerPaint.setColor(0xB3000000);
+        for (final float marker : chapterMarkers) {
+            final float x = getPaddingLeft() + width * (rtl ? 1 - marker : marker);
+            canvas.drawRect(x - density, center - halfHeight, x + density, center + halfHeight,
+                    markerPaint);
         }
         // Keep the seek thumb above the colored track, using AbsSeekBar's thumb translation.
         final Drawable thumb = getThumb();

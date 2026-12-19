@@ -120,6 +120,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Nullable
     private SurfaceHolderCallback surfaceHolderCallback;
     boolean surfaceIsSetup = false;
+    @Nullable
+    private ChapterTimeline chapterTimeline;
+    @Nullable
+    private ChapterTimeline.Chapter displayedChapter;
 
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -427,6 +431,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         // #6825 - Ensure that the shuffle-button is in the correct state on the UI
         setShuffleButton(player.getExoPlayer().getShuffleModeEnabled());
+        updateChapterTimeline(player.getCurrentStreamInfo().orElse(null));
     }
 
     public abstract void removeViewFromParent();
@@ -550,6 +555,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (player.getCurrentState() != STATE_PAUSED) {
             updatePlayBackElementsCurrentDuration(currentProgress);
         }
+        if (player.getCurrentState() != STATE_PAUSED_SEEK) {
+            updateChapterHint(currentProgress);
+        }
         // bufferPercent now includes on-disk prefetch progress (see Player#triggerProgressUpdate),
         // which keeps growing even while the in-memory loader is idle (isLoading() == false), so we
         // always reflect it rather than gating on isLoading().
@@ -586,10 +594,44 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.playbackEndTime.setText(getTimeString(duration));
 
         binding.playbackSeekBar.setMax(duration);
+        updateChapterTimeline(player.getCurrentStreamInfo().orElse(null));
         // This is important for Android TVs otherwise it would apply the default from
         // setMax/Min methods which is (max - min) / 20
         binding.playbackSeekBar.setKeyProgressIncrement(
                 PlayerHelper.retrieveSeekDurationFromPreferences(player));
+    }
+
+    private void updateChapterTimeline(@Nullable final StreamInfo info) {
+        final long duration = player.exoPlayerIsNull() ? 0 : player.getExoPlayer().getDuration();
+        if (info == null || info.getStreamSegments().isEmpty()
+                || duration <= 0 || duration > Integer.MAX_VALUE) {
+            chapterTimeline = null;
+            binding.playbackSeekBar.setChapterMarkers(new float[0]);
+            updateChapterHint(0);
+            return;
+        }
+        chapterTimeline = new ChapterTimeline(info.getStreamSegments(), (int) duration);
+        binding.playbackSeekBar.setChapterMarkers(chapterTimeline.getMarkers());
+        updateChapterHint(player.getCurrentState() == STATE_PAUSED_SEEK
+                ? binding.playbackSeekBar.getProgress()
+                : (int) player.getExoPlayer().getCurrentPosition());
+    }
+
+    private void updateChapterHint(final int positionMs) {
+        final ChapterTimeline.Chapter chapter = chapterTimeline == null
+                ? null : chapterTimeline.at(positionMs);
+        if (Objects.equals(displayedChapter, chapter)) {
+            return;
+        }
+        displayedChapter = chapter;
+        if (chapter == null) {
+            binding.chapterHint.setVisibility(View.GONE);
+            return;
+        }
+        binding.chapterTitle.setText(chapter.getTitle());
+        binding.chapterRange.setText(context.getString(R.string.chapter_time_range,
+                getTimeString(chapter.getStartMs()), getTimeString(chapter.getEndMs())));
+        binding.chapterHint.setVisibility(View.VISIBLE);
     }
 
     @Override // seekbar listener
@@ -604,6 +646,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     + "seekBar = [" + seekBar + "], progress = [" + progress + "]");
         }
 
+        updateChapterHint(progress);
         binding.currentDisplaySeek.setText(getTimeString(progress));
 
         // Seekbar Preview Thumbnail
@@ -831,6 +874,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onBlocked() {
         super.onBlocked();
+        updateChapterTimeline(null);
 
         // if we are e.g. switching players, hide controls
         hideControls(DEFAULT_CONTROLS_DURATION, 0);
@@ -889,6 +933,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onPaused() {
         super.onPaused();
+
+        // The progress loop stops on pause, possibly just after crossing a chapter boundary.
+        if (chapterTimeline != null && !player.exoPlayerIsNull()) {
+            updateChapterHint((int) player.getExoPlayer().getCurrentPosition());
+        }
 
         // Always hide the loading panel when ending up paused. Otherwise double tap seeking while
         // paused leaves the buffering spinner stuck forever: onBuffering() shows it, and since
@@ -1053,6 +1102,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onMetadataChanged(@NonNull final StreamInfo info) {
         super.onMetadataChanged(info);
+        updateChapterTimeline(info);
 
         updateStreamRelatedViews();
 

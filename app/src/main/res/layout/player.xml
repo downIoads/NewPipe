@@ -404,7 +404,7 @@
                 android:id="@+id/bottomSeekbarPreviewLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_above="@id/bottomControls"
+                android:layout_above="@id/chapterHint"
                 android:orientation="horizontal">
 
                 <LinearLayout
@@ -441,6 +441,46 @@
                         tools:visibility="visible" />
 
                 </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/chapterHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_above="@id/bottomControls"
+                android:layout_centerHorizontal="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:visibility="gone">
+
+                <org.schabi.newpipe.views.NewPipeTextView
+                    android:id="@+id/chapterTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:shadowColor="@color/black"
+                    android:shadowRadius="4"
+                    android:textColor="@color/white"
+                    android:textSize="13sp" />
+
+                <org.schabi.newpipe.views.NewPipeTextView
+                    android:id="@+id/chapterRange"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:alpha="0.8"
+                    android:maxLines="1"
+                    android:shadowColor="@color/black"
+                    android:shadowRadius="4"
+                    android:textColor="@color/white"
+                    android:textDirection="ltr"
+                    android:textSize="12sp" />
 
             </LinearLayout>
 

@@ -764,6 +764,7 @@
     <string name="show_thumbnail_summary">Use thumbnail for both lock screen background and notifications</string>
     <string name="recent">Recent</string>
     <string name="chapters">Chapters</string>
+    <string name="chapter_time_range" translatable="false">%1$s–%2$s</string>
     <string name="no_app_to_open_intent">No app on your device can open this</string>
     <string name="no_appropriate_file_manager_message">No appropriate file manager was found for this action.
 \nPlease install a file manager or try to disable \'%s\' in the download settings</string>
