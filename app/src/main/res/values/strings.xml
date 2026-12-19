@@ -335,6 +335,8 @@
         <item quantity="one">%s video</item>
         <item quantity="other">%s videos</item>
     </plurals>
+    <string name="comment_image">Comment image</string>
+    <string name="comment_image_unavailable">Comment image unavailable</string>
     <string name="no_comments">No comments</string>
     <string name="comments_are_disabled">Comments are disabled</string>
     <string name="no_streams">No streams</string>

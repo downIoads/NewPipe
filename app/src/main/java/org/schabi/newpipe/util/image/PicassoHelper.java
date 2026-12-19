@@ -30,7 +30,10 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.CacheControl;
+import okhttp3.Call;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
+import okhttp3.Request;
 
 public final class PicassoHelper {
     private static final String TAG = PicassoHelper.class.getSimpleName();
@@ -143,6 +146,15 @@ public final class PicassoHelper {
         picassoInstance.setIndicatorsEnabled(enabled); // useful for debugging
     }
 
+
+    // Picasso only decodes still bitmaps. Share its HTTP cache for animated images.
+    static Call newImageCall(@NonNull final HttpUrl url) {
+        return picassoDownloaderClient.newCall(new Request.Builder().url(url).build());
+    }
+
+    static RequestCreator loadEmoji(@NonNull final String url) {
+        return picassoInstance.load(url).config(Bitmap.Config.ARGB_8888);
+    }
 
     public static RequestCreator loadAvatar(@NonNull final List<Image> images) {
         return loadImageDefault(images, R.drawable.placeholder_person);

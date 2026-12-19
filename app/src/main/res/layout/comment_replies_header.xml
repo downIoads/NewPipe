@@ -109,7 +109,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@+id/authorAvatar" />
 
-    <org.schabi.newpipe.views.NewPipeTextView
+    <org.schabi.newpipe.util.image.CommentTextView
         android:id="@+id/commentContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -123,6 +123,16 @@
         app:layout_constraintTop_toBottomOf="@+id/authorAvatar"
         tools:text="@tools:sample/lorem/random[10]" />
 
+    <org.schabi.newpipe.util.image.CommentImageView
+        android:id="@+id/comment_image"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:contentDescription="@string/comment_image"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/commentContent"
+        app:layout_constraintTop_toBottomOf="@id/commentContent" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1px"
@@ -132,6 +142,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/commentContent" />
+        app:layout_constraintTop_toBottomOf="@id/comment_image" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -27,16 +27,21 @@ import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 import org.schabi.newpipe.extractor.stream.Description;
 import org.schabi.newpipe.info_list.InfoItemBuilder;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
+import org.schabi.newpipe.translation.CommentTranslation;
 import org.schabi.newpipe.translation.TranslationManager;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
+import org.schabi.newpipe.util.image.CommentImageView;
+import org.schabi.newpipe.util.image.CommentTextView;
 import org.schabi.newpipe.util.image.ImageStrategy;
 import org.schabi.newpipe.util.image.PicassoHelper;
 import org.schabi.newpipe.util.text.TextEllipsizer;
 
 import android.widget.Toast;
+
+import java.util.Collections;
 
 public class CommentInfoItemHolder extends InfoItemHolder {
 
@@ -46,7 +51,8 @@ public class CommentInfoItemHolder extends InfoItemHolder {
 
     private final RelativeLayout itemRoot;
     private final ImageView itemThumbnailView;
-    private final TextView itemContentView;
+    private final CommentTextView itemContentView;
+    private final CommentImageView commentImage;
     private final ImageView itemThumbsUpView;
     private final TextView itemLikesCountView;
     private final TextView itemTitleView;
@@ -65,6 +71,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         itemRoot = itemView.findViewById(R.id.itemRoot);
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemContentView = itemView.findViewById(R.id.itemCommentContentView);
+        commentImage = itemView.findViewById(R.id.comment_image);
         itemThumbsUpView = itemView.findViewById(R.id.detail_thumbs_up_img_view);
         itemLikesCountView = itemView.findViewById(R.id.detail_thumbs_up_count_view);
         itemTitleView = itemView.findViewById(R.id.itemTitleView);
@@ -136,10 +143,21 @@ public class CommentInfoItemHolder extends InfoItemHolder {
 
 
         // setup comment content and click listeners to expand/ellipsize it
+        commentImage.bind(item.getCommentImages());
+        itemContentView.bindEmojis(item.getCommentEmojis());
         textEllipsizer.setStreamingService(getServiceById(item.getServiceId()));
         textEllipsizer.setStreamUrl(item.getUrl());
-        textEllipsizer.setContent(item.getCommentText());
-        textEllipsizer.ellipsize();
+        final boolean hasContent = !item.getCommentText().getContent().isBlank();
+        if (hasContent) {
+            textEllipsizer.setContent(item.getCommentText());
+            textEllipsizer.ellipsize();
+        } else {
+            textEllipsizer.clear();
+            if (!item.getCommentImages().isEmpty() && !ImageStrategy.shouldLoadImages()) {
+                itemContentView.setText(R.string.comment_image);
+                itemContentView.setVisibility(View.VISIBLE);
+            }
+        }
 
         setupTranslateButton(item);
 
@@ -166,7 +184,9 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         });
 
         itemView.setOnClickListener(view -> {
-            textEllipsizer.toggle();
+            if (hasContent) {
+                textEllipsizer.toggle();
+            }
             if (itemBuilder.getOnCommentsSelectedListener() != null) {
                 itemBuilder.getOnCommentsSelectedListener().selected(item);
             }
@@ -177,12 +197,20 @@ public class CommentInfoItemHolder extends InfoItemHolder {
                 openCommentAuthor(item);
             } else {
                 final CharSequence text = itemContentView.getText();
-                if (text != null) {
+                if (text != null && text.length() > 0) {
                     ShareUtils.copyToClipboard(itemBuilder.getContext(), text.toString());
                 }
             }
             return true;
         });
+    }
+
+    @Override
+    public void clear() {
+        translateButton.setTag(null);
+        textEllipsizer.clear();
+        itemContentView.bindEmojis(Collections.emptyMap());
+        commentImage.bind(Collections.emptyList());
     }
 
     private void openCommentAuthor(@NonNull final CommentsInfoItem item) {
@@ -222,8 +250,20 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     }
 
 
+    private static String translationSource(final Description description) {
+        return description.getType() == Description.HTML
+                ? HtmlCompat.fromHtml(description.getContent(),
+                        HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
+                : description.getContent();
+    }
+
     private void setupTranslateButton(@NonNull final CommentsInfoItem item) {
-        if (!TranslationManager.isEnabled(itemBuilder.getContext())) {
+        final var codes = item.getCommentEmojis().keySet();
+        final Description description = item.getCommentText();
+        if (!TranslationManager.isEnabled(itemBuilder.getContext())
+                || description.getContent().isBlank()
+                || (!codes.isEmpty()
+                    && !CommentTranslation.hasText(translationSource(description), codes))) {
             translateButton.setTag(null);
             translateButton.setVisibility(View.GONE);
             translateButton.setOnClickListener(null);
@@ -294,18 +334,9 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         mgr.markInFlight(key);
 
         final long started = SystemClock.elapsedRealtime();
-        final Description description = item.getCommentText();
-        final String src;
-        if (description == null) {
-            src = "";
-        } else if (description.getType() == Description.HTML) {
-            src = HtmlCompat.fromHtml(description.getContent(),
-                    HtmlCompat.FROM_HTML_MODE_COMPACT).toString();
-        } else {
-            src = description.getContent();
-        }
-
-        mgr.translateAsync(src, new TranslationManager.Callback() {
+        final String src = translationSource(item.getCommentText());
+        final var emojiCodes = item.getCommentEmojis().keySet();
+        mgr.translateAsync(src, emojiCodes, new TranslationManager.Callback() {
             @Override
             public void onSuccess(@NonNull final String translated) {
                 final Object currentKey = translateButton.getTag();

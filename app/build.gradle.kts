@@ -365,6 +365,7 @@ dependencies {
 
     // Image loading
     implementation(libs.squareup.picasso)
+    implementation(libs.penfeizhou.awebp) // Animated WebP before Android 9
 
     // Markdown library for Android
     implementation(libs.noties.markwon.core)

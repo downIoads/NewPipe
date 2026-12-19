@@ -5,6 +5,7 @@ import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.TextView;
@@ -59,6 +60,13 @@ public final class TextEllipsizer {
 
     public void setOnContentChanged(@Nullable final Consumer<Boolean> onContentChanged) {
         this.onContentChanged = onContentChanged;
+    }
+
+    public void clear() {
+        disposable.clear();
+        content = Description.EMPTY_DESCRIPTION;
+        view.setText(null);
+        view.setVisibility(View.GONE);
     }
 
     public void setContent(@NonNull final Description content) {
@@ -121,11 +129,20 @@ public final class TextEllipsizer {
                 int end = lineEnd;
                 float removedCharactersWidth = 0.0f;
                 while (lineWidth - removedCharactersWidth + ellipsisWidthPx + 2.0f > layoutWidth
-                        && end >= lineStart) {
+                        && end > lineStart) {
                     end -= 1;
                     // recalculate each time to account for ligatures or other similar things
                     removedCharactersWidth = paintAtContentSize.measureText(
                             text.substring(end, lineEnd));
+                }
+
+                // Never leave half a custom emoji shortcode at the truncation boundary.
+                if (charSeqText instanceof Spanned styled) {
+                    for (final ImageSpan icon : styled.getSpans(end, end, ImageSpan.class)) {
+                        if (styled.getSpanEnd(icon) > end) {
+                            end = Math.min(end, styled.getSpanStart(icon));
+                        }
+                    }
                 }
 
                 // remove trailing spaces and newlines

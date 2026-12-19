@@ -10,6 +10,7 @@ appcompat = "1.7.1"
 assertj = "3.27.6"
 autoservice-google = "1.1.1"
 autoservice-zacsweers = "1.2.0"
+awebp = "3.0.5"
 bridge = "v2.0.2"
 cardview = "1.0.0"
 checkstyle = "13.0.0"
@@ -119,6 +120,7 @@ newpipe-nanojson = { module = "com.github.TeamNewPipe:nanojson", version.ref = "
 noties-markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
 noties-markwon-linkify = { module = "io.noties.markwon:linkify", version.ref = "markwon" }
 ocpsoft-prettytime = { module = "org.ocpsoft.prettytime:prettytime", version.ref = "prettytime" }
+penfeizhou-awebp = { module = "com.github.penfeizhou.android.animation:awebp", version.ref = "awebp" }
 pinterest-ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 puppycrawl-checkstyle = { module = "com.puppycrawl.tools:checkstyle", version.ref = "checkstyle" }
 reactivex-rxandroid = { module = "io.reactivex.rxjava3:rxandroid", version.ref = "rxandroid" }

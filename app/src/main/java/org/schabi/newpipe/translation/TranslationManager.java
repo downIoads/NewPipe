@@ -221,6 +221,7 @@ public final class TranslationManager {
 
     @MainThread
     public void translateAsync(@NonNull final String text,
+                               @NonNull final Set<String> emojis,
                                @NonNull final Callback callback) {
         final String target = getTargetLanguage(appContext);
         final String src = text;
@@ -232,7 +233,8 @@ public final class TranslationManager {
                     if (fastTranslator == null) {
                         fastTranslator = new BergamotTranslator(appContext);
                     }
-                    final String translated = fastTranslator.translateComment(src, target);
+                    final String translated = CommentTranslation.translate(src, emojis,
+                            part -> fastTranslator.translateComment(part, target));
                     if (translated != null) {
                         postSuccess(callback, translated);
                         return;
@@ -258,8 +260,11 @@ public final class TranslationManager {
                 Log.i(TAG, "translateAsync: calling nativeTranslate, src len="
                         + src.length() + " target=" + target);
                 final long t0 = System.currentTimeMillis();
-                final String out = LlamaTranslator.nativeTranslate(
-                        src, target, MAX_NEW_TOKENS);
+                final String out = CommentTranslation.translate(src, emojis, part -> {
+                    final String result = LlamaTranslator.nativeTranslate(
+                            part, target, MAX_NEW_TOKENS);
+                    return result == null ? null : cleanupTranslation(result);
+                });
                 final long elapsed = System.currentTimeMillis() - t0;
                 Log.i(TAG, "translateAsync: nativeTranslate returned in " + elapsed
                         + "ms, out=" + (out == null ? "<null>"
@@ -267,7 +272,7 @@ public final class TranslationManager {
                 if (out == null) {
                     postFailure(callback, "Translation failed");
                 } else {
-                    postSuccess(callback, cleanupTranslation(out));
+                    postSuccess(callback, out);
                 }
             } catch (final Throwable t) {
                 Log.e(TAG, "native translate threw", t);

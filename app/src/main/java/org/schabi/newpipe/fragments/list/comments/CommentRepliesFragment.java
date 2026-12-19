@@ -150,10 +150,20 @@ public final class CommentRepliesFragment
             final Description contentToShow = parentWasTranslated
                     ? new Description(cachedTranslation, Description.PLAIN_TEXT)
                     : item.getCommentText();
-            TextLinkifier.fromDescription(binding.commentContent, contentToShow,
-                    HtmlCompat.FROM_HTML_MODE_LEGACY, getServiceById(item.getServiceId()),
-                    item.getUrl(), disposables, null);
-            binding.commentContent.setMovementMethod(LongPressLinkMovementMethod.getInstance());
+            binding.commentImage.bind(item.getCommentImages());
+            binding.commentContent.bindEmojis(item.getCommentEmojis());
+            if (contentToShow.getContent().isBlank() && !item.getCommentImages().isEmpty()) {
+                if (ImageStrategy.shouldLoadImages()) {
+                    binding.commentContent.setHeight(0);
+                } else {
+                    binding.commentContent.setText(R.string.comment_image);
+                }
+            } else {
+                TextLinkifier.fromDescription(binding.commentContent, contentToShow,
+                        HtmlCompat.FROM_HTML_MODE_LEGACY, getServiceById(item.getServiceId()),
+                        item.getUrl(), disposables, null);
+                binding.commentContent.setMovementMethod(LongPressLinkMovementMethod.getInstance());
+            }
 
             if (parentWasTranslated && TranslationManager.isEnabled(requireContext())) {
                 autoTranslateSessionId = parentKey;
