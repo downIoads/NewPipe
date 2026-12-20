@@ -207,8 +207,8 @@ public class DownloadManager {
             }
 
             if (mis.psAlgorithm != null) {
-                mis.psAlgorithm.cleanupTemporalDir();
                 mis.psAlgorithm.setTemporalDir(tempDir);
+                mis.psAlgorithm.cleanupTemporalDir();
             }
 
             mis.metadata = sub;

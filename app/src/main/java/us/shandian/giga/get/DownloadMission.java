@@ -689,7 +689,9 @@ public class DownloadMission extends Mission {
         errObject = null;
         Thread thread = Thread.currentThread();
 
+        done = 0;
         notifyPostProcessing(1);
+        notify(DownloadManagerService.MESSAGE_PROCESSING);
 
         if (DEBUG) {
             thread.setName("[" + TAG + "]  ps = " + psAlgorithm + "  filename = " + storage.getName());

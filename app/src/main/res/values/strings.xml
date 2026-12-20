@@ -618,6 +618,9 @@
     <string name="missions_header_pending">Pending</string>
     <string name="paused">paused</string>
     <string name="queued">queued</string>
+    <string name="download_conversion_requires_android_n">MKV and MP3 downloads require Android 7.0 or later.</string>
+    <string name="download_converting_mp3">Converting to MP3</string>
+    <string name="download_muxing_mkv">Creating MKV</string>
     <string name="post_processing">post-processing</string>
     <string name="recovering">recovering</string>
     <string name="enqueue">Enqueue</string>

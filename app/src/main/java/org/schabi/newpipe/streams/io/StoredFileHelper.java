@@ -104,11 +104,14 @@ public class StoredFileHelper implements Serializable {
         this.srcType = this.docFile.getType();
     }
 
-    StoredFileHelper(final Path location, final String filename, final String mime)
+    StoredFileHelper(final Path location, final String filename, final String mime,
+                     final boolean safe)
             throws IOException {
         ioPath = location.resolve(filename);
 
-        Files.deleteIfExists(ioPath);
+        if (!safe) {
+            Files.deleteIfExists(ioPath);
+        }
         Files.createFile(ioPath);
 
         source = Uri.fromFile(ioPath.toFile()).toString();

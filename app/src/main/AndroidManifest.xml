@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
 
-    <uses-sdk tools:overrideLibrary="org.schabi.newpipe.fasttranslation,androidx.javascriptengine" />
+    <uses-sdk tools:overrideLibrary="org.schabi.newpipe.fasttranslation,androidx.javascriptengine,com.arthenica.ffmpegkit" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

@@ -2,7 +2,6 @@ package org.schabi.newpipe.streams.io;
 
 import static android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME;
 import static android.provider.DocumentsContract.Root.COLUMN_DOCUMENT_ID;
-import static org.schabi.newpipe.extractor.utils.Utils.isNullOrEmpty;
 
 import android.content.ContentResolver;
 import android.content.Context;
@@ -28,11 +27,6 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class StoredDirectoryHelper {
     private static final String TAG = StoredDirectoryHelper.class.getSimpleName();
@@ -79,65 +73,17 @@ public class StoredDirectoryHelper {
     }
 
     public StoredFileHelper createUniqueFile(final String name, final String mime) {
-        final List<String> matches = new ArrayList<>();
-        final String[] filename = splitFilename(name);
-        final String lcFileName = filename[0].toLowerCase();
-
-        if (docTree == null) {
-            try (Stream<Path> stream = Files.list(ioTree)) {
-                matches.addAll(stream.map(path -> path.getFileName().toString().toLowerCase())
-                        .filter(fileName -> fileName.startsWith(lcFileName))
-                        .collect(Collectors.toList()));
-            } catch (final IOException e) {
-                Log.e(TAG, "Exception while traversing " + ioTree, e);
-            }
-        } else {
-            // warning: SAF file listing is very slow
-            final Uri docTreeChildren = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    docTree.getUri(), DocumentsContract.getDocumentId(docTree.getUri()));
-
-            final String[] projection = new String[]{COLUMN_DISPLAY_NAME};
-            final String selection = "(LOWER(" + COLUMN_DISPLAY_NAME + ") LIKE ?%";
-            final ContentResolver cr = context.getContentResolver();
-
-            try (Cursor cursor = cr.query(docTreeChildren, projection, selection,
-                    new String[]{lcFileName}, null)) {
-                if (cursor != null) {
-                    while (cursor.moveToNext()) {
-                        addIfStartWith(matches, lcFileName, cursor.getString(0));
-                    }
-                }
-            }
-        }
-
-        if (matches.isEmpty()) {
+        // A fresh SAF document gets a unique name from the provider. Never look up and
+        // reuse a matching document, since that could overwrite an unrelated file.
+        if (docTree != null) {
             return createFile(name, mime, true);
         }
-
-        // check if the filename is in use
-        String lcName = name.toLowerCase();
-        for (final String testName : matches) {
-            if (testName.equals(lcName)) {
-                lcName = null;
-                break;
-            }
+        final String[] parts = splitFilename(name);
+        String candidate = name;
+        for (int i = 1; Files.exists(ioTree.resolve(candidate)); i++) {
+            candidate = makeFileName(parts[0], i, parts[1]);
         }
-
-        // create file if filename not in use
-        if (lcName != null) {
-            return createFile(name, mime, true);
-        }
-
-        Collections.sort(matches, String::compareTo);
-
-        for (int i = 1; i < 1000; i++) {
-            if (Collections.binarySearch(matches, makeFileName(lcFileName, i, filename[1])) < 0) {
-                return createFile(makeFileName(filename[0], i, filename[1]), mime, true);
-            }
-        }
-
-        return createFile(String.valueOf(System.currentTimeMillis()).concat(filename[1]), mime,
-                false);
+        return createFile(candidate, mime, true);
     }
 
     private StoredFileHelper createFile(final String filename, final String mime,
@@ -146,7 +92,7 @@ public class StoredDirectoryHelper {
 
         try {
             if (docTree == null) {
-                storage = new StoredFileHelper(ioTree, filename, mime);
+                storage = new StoredFileHelper(ioTree, filename, mime, safe);
             } else {
                 storage = new StoredFileHelper(context, docTree, filename, mime, safe);
             }
@@ -300,17 +246,6 @@ public class StoredDirectoryHelper {
     ////////////////////
     //      Utils
     ///////////////////
-
-    private static void addIfStartWith(final List<String> list, @NonNull final String base,
-                                       final String str) {
-        if (isNullOrEmpty(str)) {
-            return;
-        }
-        final String lowerStr = str.toLowerCase();
-        if (lowerStr.startsWith(base)) {
-            list.add(lowerStr);
-        }
-    }
 
     /**
      * Splits the filename into the name and extension.

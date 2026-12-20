@@ -278,7 +278,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         } else if (!mission.running) {
             state = mission.enqueued ? R.string.queued : R.string.paused;
         } else if (mission.isPsRunning()) {
-            state = R.string.post_processing;
+            state = mission.psAlgorithm.getStatusText(mission.kind);
         } else if (mission.isRecovering()) {
             state = R.string.recovering;
         } else {

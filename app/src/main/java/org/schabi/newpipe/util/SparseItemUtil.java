@@ -3,13 +3,11 @@ package org.schabi.newpipe.util;
 import static org.schabi.newpipe.extractor.utils.Utils.isNullOrEmpty;
 
 import android.content.Context;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.schabi.newpipe.NewPipeDatabase;
-import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
@@ -63,8 +61,7 @@ public final class SparseItemUtil {
     /**
      * Use this to certainly obtain an uploader url when the stream info item or play queue item you
      * are handling might not have the uploader url (e.g. because it was fetched with {@link
-     * org.schabi.newpipe.extractor.feed.FeedExtractor}). A toast is shown if loading details is
-     * required.
+     * org.schabi.newpipe.extractor.feed.FeedExtractor}).
      *
      * @param context     Android context
      * @param serviceId   serviceId of the item
@@ -89,8 +86,7 @@ public final class SparseItemUtil {
 
     /**
      * Loads the stream info corresponding to the given data on an I/O thread, stores the result in
-     * the database and calls the callback on the main thread with the result. A toast will be shown
-     * to the user about loading stream details, so this needs to be called on the main thread.
+     * the database and calls the callback on the main thread with the result.
      *
      * @param context   Android context
      * @param serviceId service id of the stream to load
@@ -101,7 +97,6 @@ public final class SparseItemUtil {
                                                         final int serviceId,
                                                         @NonNull final String url,
                                                         final Consumer<StreamInfo> callback) {
-        Toast.makeText(context, R.string.loading_stream_details, Toast.LENGTH_SHORT).show();
         ExtractorHelper.getStreamInfo(serviceId, url, false)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())

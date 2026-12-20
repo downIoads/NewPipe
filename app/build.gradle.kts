@@ -207,6 +207,8 @@ android {
     }
 
     packaging {
+        // FFmpegKit and the translator both ship the NDK C++ runtime.
+        jniLibs.pickFirsts += "**/libc++_shared.so"
         resources {
             // remove two files which belong to jsoup
             // no idea how they ended up in the META-INF dir...
@@ -303,6 +305,7 @@ sonar {
 
 dependencies {
     implementation(project(":fasttranslation"))
+    implementation("io.github.maitrungduc1410:ffmpeg-kit-full:9.0.2")
     /** Desugaring **/
     coreLibraryDesugaring(libs.android.desugar)
 

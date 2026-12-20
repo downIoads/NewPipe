@@ -27,7 +27,6 @@ import android.util.Log;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.collection.SparseArrayCompat;
 import androidx.core.app.NotificationCompat;
@@ -66,6 +65,7 @@ public class DownloadManagerService extends Service {
     public static final int MESSAGE_FINISHED = 2;
     public static final int MESSAGE_ERROR = 3;
     public static final int MESSAGE_DELETED = 4;
+    public static final int MESSAGE_PROCESSING = 5;
 
     private static final int FOREGROUND_NOTIFICATION_ID = 1000;
     private static final int DOWNLOADS_NOTIFICATION_ID = 1001;
@@ -88,6 +88,8 @@ public class DownloadManagerService extends Service {
     private DownloadManagerBinder mBinder;
     private DownloadManager mManager;
     private Notification mNotification;
+    private Builder progressBuilder;
+    private DownloadMission converting;
     private Handler mHandler;
     private boolean mForeground = false;
     private NotificationManager mNotificationManager = null;
@@ -160,6 +162,7 @@ public class DownloadManagerService extends Service {
                 .setContentText(getString(R.string.msg_running_detail));
 
         mNotification = builder.build();
+        progressBuilder = builder.setOnlyAlertOnce(true);
 
         mNotificationManager = ContextCompat.getSystemService(this,
                 NotificationManager.class);
@@ -259,6 +262,12 @@ public class DownloadManagerService extends Service {
         DownloadMission mission = (DownloadMission) msg.obj;
 
         switch (msg.what) {
+            case MESSAGE_PROCESSING:
+                converting = mission;
+                progressBuilder.setContentTitle(getString(mission.psAlgorithm.getStatusText(mission.kind)))
+                        .setContentText(mission.storage.getName());
+                showProgress(mission);
+                return true;
             case MESSAGE_FINISHED:
                 notifyMediaScanner(mission.storage.getUri());
                 notifyFinishedDownload(mission.storage.getName());
@@ -286,6 +295,20 @@ public class DownloadManagerService extends Service {
             observer.handleMessage(msg);
 
         return true;
+    }
+
+    private void showProgress(DownloadMission mission) {
+        if (mHandler == null || converting != mission) return;
+        if (!mForeground || !mission.isPsRunning() || !mission.running) {
+            converting = null;
+            if (mForeground) mNotificationManager.notify(FOREGROUND_NOTIFICATION_ID, mNotification);
+            return;
+        }
+
+        int percent = (int) Math.min(100, 100.0 * mission.done / Math.max(1, mission.length));
+        progressBuilder.setProgress(100, percent, mission.unknownLength);
+        mNotificationManager.notify(FOREGROUND_NOTIFICATION_ID, progressBuilder.build());
+        mHandler.postDelayed(() -> showProgress(mission), 500);
     }
 
     private void handleConnectivityState(boolean updateOnly) {
@@ -537,23 +560,6 @@ public class DownloadManagerService extends Service {
     public class DownloadManagerBinder extends Binder {
         public DownloadManager getDownloadManager() {
             return mManager;
-        }
-
-        @Nullable
-        public StoredDirectoryHelper getMainStorageVideo() {
-            return mManager.mMainStorageVideo;
-        }
-
-        @Nullable
-        public StoredDirectoryHelper getMainStorageAudio() {
-            return mManager.mMainStorageAudio;
-        }
-
-        public boolean askForSavePath() {
-            return DownloadManagerService.this.mPrefs.getBoolean(
-                    DownloadManagerService.this.getString(R.string.downloads_storage_ask),
-                    false
-            );
         }
 
         public void addMissionEventListener(Callback handler) {

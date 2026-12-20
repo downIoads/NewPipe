@@ -4,12 +4,14 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 
+import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.streams.io.SharpStream;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
+import java.util.UUID;
 
 import us.shandian.giga.get.DownloadMission;
 import us.shandian.giga.io.ChunkFileInputStream;
@@ -22,6 +24,10 @@ import static us.shandian.giga.get.DownloadMission.ERROR_POSTPROCESSING;
 import static us.shandian.giga.get.DownloadMission.ERROR_POSTPROCESSING_HOLD;
 
 public abstract class Postprocessing implements Serializable {
+
+    // Preserve queued missions serialized before the file-based converter was added.
+    private static final long serialVersionUID = 1290529440998569662L;
+    public static final String ALGORITHM_FFMPEG = "ffmpeg";
 
     static transient final byte OK_RESULT = ERROR_NOTHING;
 
@@ -36,6 +42,9 @@ public abstract class Postprocessing implements Serializable {
         Postprocessing instance;
 
         switch (algorithmName) {
+            case ALGORITHM_FFMPEG:
+                instance = new MediaConverter();
+                break;
             case ALGORITHM_TTML_CONVERTER:
                 instance = new TtmlConverter();
                 break;
@@ -83,7 +92,10 @@ public abstract class Postprocessing implements Serializable {
 
     private transient DownloadMission mission;
 
-    private transient File tempFile;
+    // Persist only the identifier. Reconstruct the path inside the app's temporary
+    // directory when a mission is reloaded, including after interrupted conversion.
+    private UUID tempId;
+    transient File tempFile;
 
     Postprocessing(boolean reserveSpace, boolean worksOnSameFile, String algorithmName) {
         this.reserveSpace = reserveSpace;
@@ -91,9 +103,13 @@ public abstract class Postprocessing implements Serializable {
         this.name = algorithmName;// for debugging only
     }
 
+    public int getStatusText(char kind) {
+        return R.string.post_processing;
+    }
+
     public void setTemporalDir(@NonNull File directory) {
-        long rnd = (int) (Math.random() * 100000.0f);
-        tempFile = new File(directory, rnd + "_" + System.nanoTime() + ".tmp");
+        if (tempId == null) tempId = UUID.randomUUID();
+        tempFile = new File(directory, tempId + ".tmp");
     }
 
     public void cleanupTemporalDir() {
@@ -231,7 +247,9 @@ public abstract class Postprocessing implements Serializable {
      * @return an error code, {@code OK_RESULT} means the operation was successful
      * @throws IOException if an I/O error occurs.
      */
-    abstract int process(SharpStream out, SharpStream... sources) throws IOException;
+    int process(SharpStream out, SharpStream... sources) throws IOException {
+        throw new UnsupportedOperationException("File-based algorithms override run instead");
+    }
 
     String getArgumentAt(int index, String defaultValue) {
         if (args == null || index >= args.length) {
