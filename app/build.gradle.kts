@@ -336,6 +336,7 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.work.rxjava3)
     implementation(libs.google.android.material)
+    implementation(libs.androidx.javascriptengine)
     implementation(libs.androidx.webkit)
 
     /** Third-party libraries **/

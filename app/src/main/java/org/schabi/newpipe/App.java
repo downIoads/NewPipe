@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -22,6 +23,7 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor;
+import org.schabi.newpipe.extractor.utils.JavaScript;
 import org.schabi.newpipe.ktx.ExceptionUtils;
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
@@ -29,6 +31,7 @@ import org.schabi.newpipe.settings.NewPipeSettings;
 import org.schabi.newpipe.util.BridgeStateSaverInitializer;
 import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.PlayerScriptEngine;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.StateSaver;
 import org.schabi.newpipe.util.image.ImageStrategy;
@@ -155,6 +158,9 @@ public class App extends Application {
                         throwable -> Log.e(TAG, "Could not ensure Watch Later playlist",
                                 throwable));
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            JavaScript.setCachedRunner(new PlayerScriptEngine(this));
+        }
         YoutubeStreamExtractor.setPoTokenProvider(PoTokenProviderImpl.INSTANCE);
         PoTokenProviderImpl.INSTANCE.warmUpAsync();
         registerYoutubeStreamCacheInvalidator();

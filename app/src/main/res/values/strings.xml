@@ -249,6 +249,7 @@
     <string name="download_to_sdcard_error_message">Downloading to external SD card not possible. Reset download folder location?</string>
     <string name="network_error">Network error</string>
     <string name="could_not_load_thumbnails">Could not load all thumbnails</string>
+    <string name="youtube_missing_stream_urls">YouTube listed formats for this video but provided no playback links NewPipe can use. Try opening the video in your browser.</string>
     <string name="parsing_error">Could not parse website</string>
     <string name="content_not_available">Content unavailable</string>
     <string name="content_not_yet_available">This video is not yet available because it is scheduled for a future release</string>

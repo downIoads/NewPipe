@@ -27,6 +27,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.exceptions.SoundCloudGoPlusContentException
 import org.schabi.newpipe.extractor.exceptions.UnsupportedContentInCountryException
+import org.schabi.newpipe.extractor.exceptions.YoutubeMissingStreamUrlsException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.ktx.isNetworkRelated
 import org.schabi.newpipe.player.mediasource.FailedMediaSource
@@ -280,6 +281,9 @@ class ErrorInfo private constructor(
 
                 throwable is ContentNotAvailableException ->
                     ErrorMessage(R.string.content_not_available)
+
+                throwable is YoutubeMissingStreamUrlsException ->
+                    ErrorMessage(R.string.youtube_missing_stream_urls)
 
                 // other extractor exceptions
                 throwable is ContentNotSupportedException ->
