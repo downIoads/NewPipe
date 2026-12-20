@@ -278,6 +278,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     private static final long LAG_PROBE_SLOW_READ_MS = 800L;
     private static final long LAG_PROBE_SLOW_CLOSE_MS = 800L;
 
+    private static final int PRIMARY_CONNECT_TIMEOUT_MS = 250;
     private static final String RN_PARAMETER = "&rn=";
     private static final String YOUTUBE_BASE_URL = "https://www.youtube.com";
     private static final byte[] POST_BODY = new byte[] {0x78, 0};
@@ -287,6 +288,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     private final boolean rnParameterEnabled;
 
     private final int connectTimeoutMillis;
+    private boolean fastConnect;
     private final int readTimeoutMillis;
     @Nullable
     private final RequestProperties defaultRequestProperties;
@@ -376,6 +378,17 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     @Override
     public void clearAllRequestProperties() {
         requestProperties.clear();
+    }
+
+    // Android can spend the connect timeout on each IP address in turn. Only shorten
+    // the first attempt when the caller can immediately try another CDN route.
+    long openWithFastConnect(final DataSpec request) throws HttpDataSourceException {
+        fastConnect = true;
+        try {
+            return open(request);
+        } finally {
+            fastConnect = false;
+        }
     }
 
     /**
@@ -697,7 +710,8 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         }
 
         final HttpURLConnection httpURLConnection = openConnection(new URL(requestUrl));
-        httpURLConnection.setConnectTimeout(connectTimeoutMillis);
+        httpURLConnection.setConnectTimeout(fastConnect
+                ? min(PRIMARY_CONNECT_TIMEOUT_MS, connectTimeoutMillis) : connectTimeoutMillis);
         httpURLConnection.setReadTimeout(readTimeoutMillis);
 
         final Map<String, String> requestHeaders = new HashMap<>();

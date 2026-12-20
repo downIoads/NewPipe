@@ -232,6 +232,7 @@ public final class VideoDetailFragment
     private Disposable positionSubscriber = null;
     private long detailLoadTraceId = 0L;
     private long detailLoadTraceStartMs = -1L;
+    private boolean addToStackOnRetry;
     private boolean autoplayStartedForCurrentTrace = false;
     private boolean playbackIntentSentForCurrentTrace = false;
     private long orientationSwitchTraceId = -1L;
@@ -254,6 +255,16 @@ public final class VideoDetailFragment
     //////////////////////////////////////////////////////////////////////////*/
 
     private FragmentVideoDetailBinding binding;
+
+    private boolean waitingForVideo;
+    private final Runnable showSlowLoadRetry = () -> {
+        if (!isLoading.get() && !isBufferingCurrentVideo()) {
+            clearVideoWait();
+            return;
+        }
+        binding.slowLoadRetry.setVisibility(View.VISIBLE);
+        logDetailLoadTrace("slowLoadRetry.show");
+    };
 
     private TabAdapter pageAdapter;
 
@@ -302,6 +313,9 @@ public final class VideoDetailFragment
     @Override
     public void onPlayerDisconnected() {
         player = null;
+        if (!isLoading.get()) {
+            clearVideoWait();
+        }
         // the binding could be null at this point, if the app is finishing
         if (binding != null) {
             restoreDefaultBrightness();
@@ -481,6 +495,7 @@ public final class VideoDetailFragment
     public void onDestroyView() {
         super.onDestroyView();
         cancelDeferredDetailUi();
+        clearVideoWait();
         binding = null;
     }
 
@@ -507,6 +522,7 @@ public final class VideoDetailFragment
     //////////////////////////////////////////////////////////////////////////*/
 
     private void setOnClickListeners() {
+        binding.slowLoadRetry.setOnClickListener(v -> retryVideo());
         binding.detailTitleRootLayout.setOnClickListener(v -> ShareUtils.copyToClipboard(
                 requireContext(), binding.detailVideoTitleView.getText().toString()));
         binding.detailUploaderRootLayout.setOnClickListener(makeOnClickListener(info -> {
@@ -927,9 +943,54 @@ public final class VideoDetailFragment
         }
     }
 
+    // Count extraction and initial buffering together. Repeated buffering updates must
+    // not postpone the action, and a slow but progressing load should continue untouched.
+    private void waitForVideo() {
+        if (binding != null && !waitingForVideo) {
+            waitingForVideo = true;
+            deferredDetailUiHandler.postDelayed(showSlowLoadRetry, 2_000);
+        }
+    }
+
+    private void clearVideoWait() {
+        waitingForVideo = false;
+        deferredDetailUiHandler.removeCallbacks(showSlowLoadRetry);
+        if (binding != null) {
+            binding.slowLoadRetry.setVisibility(View.GONE);
+        }
+    }
+
+    private void retryVideo() {
+        logDetailLoadTrace("slowLoadRetry.click");
+        clearVideoWait();
+        if (isLoading.get()) {
+            startLoading(true, addToStackOnRetry);
+        } else if (isBufferingCurrentVideo()) {
+            final PlayQueueItem item = player.getPlayQueue().getItem();
+            InfoCache.getInstance().removeInfo(item.getServiceId(), item.getUrl(),
+                    InfoCache.Type.STREAM);
+            if (player.getCurrentItem() != null && !player.exoPlayerIsNull()
+                    && player.getExoPlayer().getDuration() > 0) {
+                player.setRecovery();
+            }
+            player.reloadPlayQueueManager();
+        }
+    }
+
+    private boolean isBufferingCurrentVideo() {
+        return player != null && player.videoPlayerSelected()
+                && (player.getCurrentState() == Player.STATE_BLOCKED
+                    || player.getCurrentState() == Player.STATE_BUFFERING)
+                && player.getPlayQueue() != null && player.getPlayQueue().getItem() != null
+                && player.getPlayQueue().getItem().getUrl().equals(url);
+    }
+
     private void beginDetailLoadTrace(@NonNull final String reason,
                                       final boolean forceLoad,
                                       final boolean addToBackStack) {
+        clearVideoWait();
+        waitForVideo();
+        addToStackOnRetry = addToBackStack;
         detailLoadTraceId++;
         detailLoadTraceStartMs = SystemClock.elapsedRealtime();
         autoplayStartedForCurrentTrace = false;
@@ -990,6 +1051,7 @@ public final class VideoDetailFragment
                     hideMainPlayerOnLoadingNewStream();
                     if (result.getAgeLimit() != NO_AGE_LIMIT && !prefs.getBoolean(
                             getString(R.string.show_age_restricted_content), false)) {
+                        clearVideoWait();
                         hideAgeRestrictedContent();
                     } else {
                         currentInfo = result;
@@ -1011,6 +1073,9 @@ public final class VideoDetailFragment
                         }
 
                         startAutoplayForCurrentTrace("afterUi");
+                        if (!autoplayStartedForCurrentTrace) {
+                            clearVideoWait();
+                        }
                     }
                 }, throwable -> {
                     logDetailLoadTrace("extractor.failed "
@@ -1751,6 +1816,7 @@ public final class VideoDetailFragment
 
     @Override
     public void handleError() {
+        clearVideoWait();
         super.handleError();
         setErrorImage(R.drawable.not_available_monkey);
 
@@ -2262,6 +2328,13 @@ public final class VideoDetailFragment
                                  final int repeatMode,
                                  final boolean shuffled,
                                  final PlaybackParameters parameters) {
+        if (!isLoading.get()) {
+            if (isBufferingCurrentVideo()) {
+                waitForVideo();
+            } else {
+                clearVideoWait();
+            }
+        }
         // Only render the deferred related-items / comments tabs once playback is actually
         // PLAYING (i.e. at/after first frame). Flushing on the earlier BLOCKED/BUFFERING states
         // would run that heavy work right in the middle of media-source resolution and starve it.

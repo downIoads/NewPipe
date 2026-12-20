@@ -23,6 +23,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.evernote.android.state.State;
@@ -55,6 +56,7 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.PlayButtonHelper;
+import org.schabi.newpipe.util.StreamPrefetcher;
 import org.schabi.newpipe.util.debounce.DebounceSavable;
 import org.schabi.newpipe.util.debounce.DebounceSaver;
 
@@ -85,6 +87,7 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
     private PlaylistControlBinding playlistControlBinding;
 
     private ItemTouchHelper itemTouchHelper;
+    private final Runnable warmVisibleStreams = this::prefetchVisibleStreams;
 
     private LocalPlaylistManager playlistManager;
     private Subscription databaseSubscription;
@@ -181,6 +184,18 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
     protected void initListeners() {
         super.initListeners();
 
+        if (isWatchLater()) {
+            itemsList.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                @Override
+                public void onScrolled(@NonNull final RecyclerView view, final int dx,
+                                       final int dy) {
+                    // Includes the initial layout. Let a fling settle before warming metadata.
+                    view.removeCallbacks(warmVisibleStreams);
+                    view.postDelayed(warmVisibleStreams, 150);
+                }
+            });
+        }
+
         itemTouchHelper = new ItemTouchHelper(getItemTouchCallback());
         itemTouchHelper.attachToRecyclerView(itemsList);
 
@@ -268,6 +283,25 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
         refreshLiveStreams();
     }
 
+    private void prefetchVisibleStreams() {
+        if (!isResumed() || itemsList == null || !itemsList.isShown()
+                || !(itemsList.getLayoutManager() instanceof LinearLayoutManager layout)) {
+            return;
+        }
+        // The playlist header occupies adapter position zero. At the end, prioritize
+        // the most recently added items within StreamPrefetcher's concurrency cap.
+        final List<LocalItem> items = itemListAdapter.getItemsList();
+        final int first = Math.max(0, layout.findFirstVisibleItemPosition() - 1);
+        final int last = Math.min(items.size() - 1, layout.findLastVisibleItemPosition() - 1);
+        for (int i = first; i <= last; i++) {
+            final int index = last == items.size() - 1 ? last - (i - first) : i;
+            if (items.get(index) instanceof PlaylistStreamEntry entry) {
+                final StreamEntity stream = entry.getStreamEntity();
+                StreamPrefetcher.prefetch(stream.getServiceId(), stream.getUrl());
+            }
+        }
+    }
+
     private void refreshLiveStreams() {
         if (liveRefreshDisposable != null) {
             disposables.remove(liveRefreshDisposable);
@@ -282,6 +316,7 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
     public void onPause() {
         super.onPause();
         hideCenteredTitle();
+        itemsList.removeCallbacks(warmVisibleStreams);
         itemsListState = itemsList.getLayoutManager().onSaveInstanceState();
 
         // Save on exit

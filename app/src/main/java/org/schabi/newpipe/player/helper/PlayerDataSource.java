@@ -304,7 +304,8 @@ public class PlayerDataSource {
             return null;
         }
         final CacheFactory factory = info.getService() == ServiceList.YouTube
-                ? ytProgressiveDashCacheDataSourceFactory : cacheDataSourceFactory;
+                ? withRefresh(ytProgressiveDashCacheDataSourceFactory, info)
+                : cacheDataSourceFactory;
         final DataSpec dataSpec = new DataSpec.Builder()
                 .setUri(Uri.parse(stream.getContent()))
                 .setKey(PlaybackResolver.cacheKeyOf(info, stream))

@@ -163,6 +163,10 @@
                             android:layout_height="match_parent"
                             android:descendantFocusability="afterDescendants" />
 
+                        <Button
+                            android:id="@+id/slow_load_retry"
+                            style="@style/SlowLoadRetry" />
+
                     </FrameLayout>
 
                 </org.schabi.newpipe.views.CustomCollapsingToolbarLayout>

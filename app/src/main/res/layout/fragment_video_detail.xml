@@ -152,6 +152,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
 
+                    <Button
+                        android:id="@+id/slow_load_retry"
+                        style="@style/SlowLoadRetry" />
+
                 </FrameLayout>
             </org.schabi.newpipe.views.CustomCollapsingToolbarLayout>
 
