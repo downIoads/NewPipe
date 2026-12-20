@@ -35,6 +35,7 @@ import static org.schabi.newpipe.BuildConfig.DEBUG;
 public class DownloadMission extends Mission {
     private static final long serialVersionUID = 6L;// last bump: 07 october 2019
 
+    static final int MAX_RETRIES = 3;
     static final int BUFFER_SIZE = 64 * 1024;
     static final int BLOCK_SIZE = 512 * 1024;
 
@@ -103,11 +104,6 @@ public class DownloadMission extends Mission {
     public transient File metadata;
 
     /**
-     * maximum attempts
-     */
-    public transient int maxRetry;
-
-    /**
      * Approximated final length, this represent the sum of all resources sizes
      */
     public long nearLength;
@@ -160,7 +156,6 @@ public class DownloadMission extends Mission {
         this.kind = kind;
         this.offsets = new long[urls.length];
         this.enqueued = true;
-        this.maxRetry = 3;
         this.storage = storage;
         this.psAlgorithm = psInstance;
 

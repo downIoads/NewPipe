@@ -49,9 +49,6 @@ public class DownloadManager {
 
     private NetworkState mLastNetworkStatus = NetworkState.Unavailable;
 
-    int mPrefMaxRetry;
-    boolean mPrefMeteredDownloads;
-    boolean mPrefQueueLimit;
     private boolean mSelfMissionsControl;
 
     StoredDirectoryHelper mMainStorageAudio;
@@ -217,7 +214,6 @@ public class DownloadManager {
             }
 
             mis.metadata = sub;
-            mis.maxRetry = mPrefMaxRetry;
             mis.mHandler = mHandler;
 
             mMissionsPending.add(mis);
@@ -236,7 +232,6 @@ public class DownloadManager {
         synchronized (this) {
             mission.timestamp = System.currentTimeMillis();
             mission.mHandler = mHandler;
-            mission.maxRetry = mPrefMaxRetry;
 
             // create metadata file
             while (true) {
@@ -267,9 +262,7 @@ public class DownloadManager {
                 return;
             }
 
-            boolean start = !mPrefQueueLimit || getRunningMissionsCount() < 1;
-
-            if (canDownloadInCurrentNetwork() && start) {
+            if (canDownloadInCurrentNetwork() && getRunningMissionsCount() == 0) {
                 mission.start();
             }
         }
@@ -414,22 +407,12 @@ public class DownloadManager {
         }
     }
 
-    /**
-     * runs one or multiple missions in from queue if possible
-     *
-     * @return true if one or multiple missions are running, otherwise, false
-     */
+    /** Keep one queued download running at a time. */
     boolean runMissions() {
         synchronized (this) {
-            if (mMissionsPending.size() < 1) return false;
             if (!canDownloadInCurrentNetwork()) return false;
+            if (getRunningMissionsCount() > 0) return true;
 
-            if (mPrefQueueLimit) {
-                for (DownloadMission mission : mMissionsPending)
-                    if (!mission.isFinished() && mission.running) return true;
-            }
-
-            boolean flag = false;
             for (DownloadMission mission : mMissionsPending) {
                 // Do not immediately restart a failed mission after it exhausted its retries.
                 // A manual retry or network change can resume it.
@@ -437,13 +420,10 @@ public class DownloadManager {
                     continue;
 
                 resumeMission(mission);
-                if (mission.errCode != ERROR_NOTHING) continue;
-
-                if (mPrefQueueLimit) return true;
-                flag = true;
+                if (mission.errCode == ERROR_NOTHING) return true;
             }
 
-            return flag;
+            return false;
         }
     }
 
@@ -453,8 +433,7 @@ public class DownloadManager {
     }
 
     private boolean canDownloadInCurrentNetwork() {
-        if (mLastNetworkStatus == NetworkState.Unavailable) return false;
-        return !(mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating);
+        return mLastNetworkStatus != NetworkState.Unavailable;
     }
 
     void handleConnectivityState(NetworkState currentStatus, boolean updateOnly) {
@@ -467,25 +446,15 @@ public class DownloadManager {
             return;// don't touch anything without the user interaction
         }
 
-        boolean isMetered = mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating;
-
         synchronized (this) {
+            if (getRunningMissionsCount() > 0) return;
             for (DownloadMission mission : mMissionsPending) {
                 if (mission.isCorrupt() || mission.isPsRunning()) continue;
-
-                if (mission.running && isMetered) {
-                    mission.pause();
-                } else if (!mission.running && !isMetered && mission.enqueued) {
+                if (!mission.running && mission.enqueued) {
                     mission.start();
-                    if (mPrefQueueLimit) break;
+                    break;
                 }
             }
-        }
-    }
-
-    void updateMaximumAttempts() {
-        synchronized (this) {
-            for (DownloadMission mission : mMissionsPending) mission.maxRetry = mPrefMaxRetry;
         }
     }
 

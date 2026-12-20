@@ -184,10 +184,6 @@ public class DownloadManagerService extends Service {
 
         mPrefs.registerOnSharedPreferenceChangeListener(mPrefChangeListener);
 
-        handlePreferenceChange(mPrefs, getString(R.string.downloads_cross_network));
-        handlePreferenceChange(mPrefs, getString(R.string.downloads_maximum_retry));
-        handlePreferenceChange(mPrefs, getString(R.string.downloads_queue_limit));
-
         mLock = new LockManager(this);
     }
 
@@ -335,19 +331,7 @@ public class DownloadManagerService extends Service {
     }
 
     private void handlePreferenceChange(SharedPreferences prefs, @NonNull String key) {
-        if (getString(R.string.downloads_maximum_retry).equals(key)) {
-            try {
-                String value = prefs.getString(key, getString(R.string.downloads_maximum_retry_default));
-                mManager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
-            } catch (Exception e) {
-                mManager.mPrefMaxRetry = 0;
-            }
-            mManager.updateMaximumAttempts();
-        } else if (getString(R.string.downloads_cross_network).equals(key)) {
-            mManager.mPrefMeteredDownloads = prefs.getBoolean(key, false);
-        } else if (getString(R.string.downloads_queue_limit).equals(key)) {
-            mManager.mPrefQueueLimit = prefs.getBoolean(key, true);
-        } else if (getString(R.string.download_path_video_key).equals(key)) {
+        if (getString(R.string.download_path_video_key).equals(key)) {
             mManager.mMainStorageVideo = loadMainVideoStorage();
         } else if (getString(R.string.download_path_audio_key).equals(key)) {
             mManager.mMainStorageAudio = loadMainAudioStorage();

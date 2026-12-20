@@ -15,7 +15,7 @@ internal object DownloadFolders {
     fun available(context: Context): List<Uri> {
         val last = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getString(LAST, null)?.let(Uri::parse)
-        if (!NewPipeSettings.useStorageAccessFramework(context)) {
+        if (!NewPipeSettings.useStorageAccessFramework()) {
             return listOfNotNull(last?.takeIf { it.scheme == "file" })
         }
         // Only downloads request tree access. Exclude individual documents, including

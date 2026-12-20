@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.ReleaseVersionUtil;
 
 public class MainSettingsFragment extends BasePreferenceFragment {
@@ -21,6 +22,11 @@ public class MainSettingsFragment extends BasePreferenceFragment {
         addPreferencesFromResourceRegistry();
 
         setHasOptionsMenu(true); // Otherwise onCreateOptionsMenu is not called
+
+        requirePreference(R.string.downloads_overview_key).setOnPreferenceClickListener(pref -> {
+            NavigationHelper.openDownloads(requireActivity());
+            return true;
+        });
 
         // Check if the app is updatable
         if (!ReleaseVersionUtil.INSTANCE.isReleaseApk()) {

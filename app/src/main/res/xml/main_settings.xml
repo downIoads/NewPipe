@@ -10,10 +10,10 @@
         android:title="@string/settings_category_video_audio_title"
         app:iconSpaceReserved="false" />
 
-    <PreferenceScreen
-        android:fragment="org.schabi.newpipe.settings.DownloadSettingsFragment"
+    <Preference
         android:icon="@drawable/ic_file_download"
-        android:title="@string/settings_category_downloads_title"
+        android:key="@string/downloads_overview_key"
+        android:title="@string/downloads_title"
         app:iconSpaceReserved="false" />
 
     <PreferenceScreen

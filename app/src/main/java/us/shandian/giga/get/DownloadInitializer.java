@@ -185,7 +185,7 @@ public class DownloadInitializer extends Thread {
                     return;
                 }
 
-                if (retryCount++ >= mMission.maxRetry) {
+                if (retryCount++ >= DownloadMission.MAX_RETRIES) {
                     Log.e(TAG, "initializer failed", e);
                     mMission.notifyError(e);
                     return;

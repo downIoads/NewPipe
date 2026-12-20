@@ -434,43 +434,7 @@
     <string name="downloads_storage_ask">downloads_storage_ask</string>
     <string name="storage_use_saf">storage_use_saf</string>
 
-    <!-- FileName Downloads  -->
-    <string name="settings_file_charset_key">file_rename_charset</string>
-    <string name="settings_file_replacement_character_key">file_replacement_character</string>
-    <string name="settings_file_replacement_character_default_value">_</string>
-
-
-    <string name="charset_letters_and_digits_value">CHARSET_LETTERS_AND_DIGITS</string>
-    <string name="charset_most_special_value">CHARSET_MOST_SPECIAL</string>
-
-    <string-array name="settings_filename_charset">
-        <item>@string/charset_letters_and_digits_value</item>
-        <item>@string/charset_most_special_value</item>
-    </string-array>
-
-    <string-array name="settings_filename_charset_name">
-        <item>@string/charset_letters_and_digits</item>
-        <item>@string/charset_most_special_characters</item>
-    </string-array>
-
-    <string name="default_file_charset_value">@string/charset_most_special_value</string>
-
-    <string name="downloads_maximum_retry">downloads_max_retry</string>
-    <string name="downloads_maximum_retry_default">3</string>
-    <string-array name="downloads_maximum_retry_list">
-        <item translatable="true">@string/minimize_on_exit_none_description</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>7</item>
-        <item>10</item>
-        <item>15</item>
-    </string-array>
-
-    <string name="downloads_cross_network">cross_network_downloads</string>
-    <string name="downloads_queue_limit">downloads_queue_limit</string>
+    <string name="downloads_overview_key">downloads_overview</string>
 
     <string name="default_download_threads">default_download_threads</string>
 

@@ -52,7 +52,6 @@ public final class NewPipeSettings {
         // readAgain is true so that if new settings are added their default value is set
         PreferenceManager.setDefaultValues(context, R.xml.main_settings, true);
         PreferenceManager.setDefaultValues(context, R.xml.video_audio_settings, true);
-        PreferenceManager.setDefaultValues(context, R.xml.download_settings, true);
         PreferenceManager.setDefaultValues(context, R.xml.appearance_settings, true);
         PreferenceManager.setDefaultValues(context, R.xml.history_settings, true);
         PreferenceManager.setDefaultValues(context, R.xml.content_settings, true);
@@ -79,7 +78,7 @@ public final class NewPipeSettings {
 
     private static void saveDefaultDirectory(final Context context, final int keyID,
                                              final String defaultDirectoryName) {
-        if (!useStorageAccessFramework(context)) {
+        if (!useStorageAccessFramework()) {
             final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
             final String key = context.getString(keyID);
             final String downloadPath = prefs.getString(key, null);
@@ -102,19 +101,9 @@ public final class NewPipeSettings {
         return new File(dir, "NewPipe").toURI().toString();
     }
 
-    public static boolean useStorageAccessFramework(final Context context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return true;
-        } else if (DeviceUtils.isFireTv()) {
-            // There's a FireOS bug which prevents SAF open/close dialogs from being confirmed with
-            // a remote (see #6455).
-            return false;
-        }
-
-        final String key = context.getString(R.string.storage_use_saf);
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-
-        return prefs.getBoolean(key, true);
+    public static boolean useStorageAccessFramework() {
+        // Older Fire TV devices cannot confirm the system picker with a remote (#6455).
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || !DeviceUtils.isFireTv();
     }
 
     private static boolean showSearchSuggestions(final Context context,

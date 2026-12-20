@@ -48,7 +48,7 @@ public class DownloadMissionRecover extends Thread {
         Exception err = null;
         int attempt = 0;
 
-        while (attempt++ < mMission.maxRetry) {
+        while (attempt++ < DownloadMission.MAX_RETRIES) {
             try {
                 tryRecover();
                 return;

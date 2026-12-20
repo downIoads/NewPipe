@@ -322,7 +322,7 @@ public class StoredDirectoryHelper {
     }
 
     public static Intent getPicker(final Context ctx) {
-        if (NewPipeSettings.useStorageAccessFramework(ctx)) {
+        if (NewPipeSettings.useStorageAccessFramework()) {
             return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .putExtra("android.content.extra.SHOW_ADVANCED", true)
                     .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION

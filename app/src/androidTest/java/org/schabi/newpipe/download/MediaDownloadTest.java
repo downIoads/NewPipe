@@ -93,6 +93,7 @@ public class MediaDownloadTest {
         final String prefix = "a".repeat(238);
         assertEquals(prefix + ".mp3", DownloadDialog.outputName(prefix + "音楽", true));
         assertEquals("a_b.mkv", DownloadDialog.outputName("a/b", false));
+        assertEquals("音楽 _ 01_02.mp3", DownloadDialog.outputName("音楽 :?* 01|02", true));
     }
 
     @Test

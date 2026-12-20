@@ -178,7 +178,8 @@ public class DownloadDialog extends DialogFragment {
 
     static String outputName(final String title, final boolean audio) {
         // Leave room for the extension and a duplicate suffix within a 255-byte filename.
-        final byte[] bytes = title.replace('/', '_').getBytes(StandardCharsets.UTF_8);
+        final byte[] bytes = FilenameUtils.createFilename(title).trim()
+                .getBytes(StandardCharsets.UTF_8);
         int end = Math.min(240, bytes.length);
         while (end < bytes.length && (bytes[end] & 0xc0) == 0x80) {
             end--;
@@ -206,8 +207,8 @@ public class DownloadDialog extends DialogFragment {
 
     private void useFolder(final Uri folder, final boolean remembered) {
         final Context context = requireContext();
-        final String title = FilenameUtils.createFilename(context, currentInfo.getName()).trim();
-        final String name = outputName(title.isEmpty()
+        final String title = currentInfo.getName();
+        final String name = outputName(title.trim().isEmpty()
                 ? getString(R.string.download_dialog_title) : title, audioOnly);
         final StoredFileHelper storage;
         try {

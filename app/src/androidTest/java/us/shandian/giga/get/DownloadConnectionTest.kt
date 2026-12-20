@@ -78,7 +78,6 @@ class DownloadConnectionTest {
                 throw SocketTimeoutException()
             }
         }
-        mission.maxRetry = 1
         mission.running = true
         mission.mHandler = Handler(Looper.getMainLooper()) {
             if (it.what == DownloadManagerService.MESSAGE_ERROR) reported.countDown()
@@ -86,7 +85,7 @@ class DownloadConnectionTest {
         }
         DownloadInitializer(mission).run()
         assertTrue(reported.await(2, TimeUnit.SECONDS))
-        assertEquals(2, attempts)
+        assertEquals(4, attempts) // Initial request and three retries
         assertEquals(DownloadMission.ERROR_TIMEOUT, mission.errCode)
         assertFalse(mission.running)
     }

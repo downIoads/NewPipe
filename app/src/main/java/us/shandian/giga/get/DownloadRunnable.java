@@ -141,7 +141,7 @@ public class DownloadRunnable extends Thread {
                     return;
                 }
 
-                if (retryCount++ >= mMission.maxRetry) {
+                if (retryCount++ >= DownloadMission.MAX_RETRIES) {
                     mMission.notifyError(e);
                     break;
                 }

@@ -120,7 +120,7 @@ public class DownloadRunnableFallback extends Thread {
                 return;
             }
 
-            if (mRetryCount++ >= mMission.maxRetry) {
+            if (mRetryCount++ >= DownloadMission.MAX_RETRIES) {
                 mMission.notifyError(e);
                 return;
             }

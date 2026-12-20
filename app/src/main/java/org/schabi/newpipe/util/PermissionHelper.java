@@ -29,7 +29,7 @@ public final class PermissionHelper {
     private PermissionHelper() { }
 
     public static boolean checkStoragePermissions(final Activity activity, final int requestCode) {
-        if (NewPipeSettings.useStorageAccessFramework(activity)) {
+        if (NewPipeSettings.useStorageAccessFramework()) {
             return true; // Storage permissions are not needed for SAF
         }
 
