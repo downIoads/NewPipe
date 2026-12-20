@@ -229,6 +229,7 @@ public class DownloadMission extends Mission {
 
         // BUG workaround: switching between networks can freeze the download forever
         conn.setConnectTimeout(30000);
+        conn.setReadTimeout(30000);
 
         if (rangeStart >= 0) {
             String req = "bytes=" + rangeStart + "-";
@@ -242,11 +243,13 @@ public class DownloadMission extends Mission {
 
     /**
      * @param threadId id of the calling thread
-     * @param conn     Opens and establish the communication
+     * @param original configured request, including any Range and If-Range headers
+     * @return the connected request, which may be on the alternate media host
      * @throws IOException if an error occurred connecting to the server.
      * @throws HttpError   if the HTTP Status-Code is not satisfiable
      */
-    void establishConnection(int threadId, HttpURLConnection conn) throws IOException, HttpError {
+    HttpURLConnection establishConnection(int threadId, HttpURLConnection original) throws IOException, HttpError {
+        HttpURLConnection conn = DownloadConnection.connect(original);
         int statusCode = conn.getResponseCode();
 
         if (DEBUG) {
@@ -261,15 +264,17 @@ public class DownloadMission extends Mission {
             case 204:
             case 205:
             case 207:
+                conn.disconnect();
                 throw new HttpError(statusCode);
             case 416:
-                return;// let the download thread handle this error
+                return conn;// let the download thread handle this error
             default:
                 if (statusCode < 200 || statusCode > 299) {
+                    conn.disconnect();
                     throw new HttpError(statusCode);
                 }
         }
-
+        return conn;
     }
 
 
@@ -327,10 +332,10 @@ public class DownloadMission extends Mission {
         }
 
         if (err instanceof IOException) {
-            if (err.getMessage().contains("Permission denied")) {
+            if (String.valueOf(err.getMessage()).contains("Permission denied")) {
                 code = ERROR_PERMISSION_DENIED;
                 err = null;
-            } else if (err.getMessage().contains("ENOSPC")) {
+            } else if (String.valueOf(err.getMessage()).contains("ENOSPC")) {
                 code = ERROR_INSUFFICIENT_STORAGE;
                 err = null;
             } else if (!storage.canWrite()) {

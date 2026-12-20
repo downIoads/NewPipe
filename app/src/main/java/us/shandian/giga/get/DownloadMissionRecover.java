@@ -12,9 +12,7 @@ import org.schabi.newpipe.extractor.stream.SubtitlesStream;
 import org.schabi.newpipe.extractor.stream.VideoStream;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
-import java.nio.channels.ClosedByInterruptException;
 import java.util.List;
 
 import us.shandian.giga.get.DownloadMission.HttpError;
@@ -54,9 +52,9 @@ public class DownloadMissionRecover extends Thread {
             try {
                 tryRecover();
                 return;
-            } catch (InterruptedIOException | ClosedByInterruptException e) {
-                return;
             } catch (Exception e) {
+                // SocketTimeoutException is also an InterruptedIOException. Only an
+                // actual pause or interrupt should end this worker without notification.
                 if (!mMission.running || super.isInterrupted()) return;
                 err = e;
             }
@@ -191,7 +189,7 @@ public class DownloadMissionRecover extends Thread {
         try {
             mConn = mMission.openConnection(url, true, mMission.length - 10, mMission.length);
             mConn.setRequestProperty("If-Range", mRecovery.getValidateCondition());
-            mMission.establishConnection(mID, mConn);
+            mConn = mMission.establishConnection(mID, mConn);
 
             int code = mConn.getResponseCode();
 
@@ -287,7 +285,7 @@ public class DownloadMissionRecover extends Thread {
 
         try {
             mConn = mMission.openConnection(mMission.urls[mMission.current], true, -1, -1);
-            mMission.establishConnection(mID, mConn);
+            mConn = mMission.establishConnection(mID, mConn);
 
             if (mConn.getResponseCode() == 200) return true;
         } catch (Exception e) {
@@ -316,6 +314,6 @@ public class DownloadMissionRecover extends Thread {
     @Override
     public void interrupt() {
         super.interrupt();
-        if (mConn != null) disconnect();
+        if (mConn != null) mConn.disconnect();
     }
 }

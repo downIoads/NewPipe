@@ -25,7 +25,7 @@ class YoutubeStreamRefresh internal constructor(
     private val health: YoutubeCdnHealth = YoutubeCdnHealth(),
     private val reload: () -> List<Uri>
 ) {
-    constructor(url: String, videoId: String) : this(sharedHealth, {
+    constructor(url: String, videoId: String) : this(YoutubeCdnHealth.shared, {
         val info = ExtractorHelper.getStreamInfo(ServiceList.YouTube.serviceId, url, true).blockingGet()
         check(info.id == videoId)
         (info.videoOnlyStreams + info.videoStreams + info.audioStreams)
@@ -71,24 +71,8 @@ class YoutubeStreamRefresh internal constructor(
         }
     }
 
-    // YouTube lists the primary and alternate CDN clusters in mn. Keep the signed query
-    // intact, and only substitute a cluster advertised for this exact HTTPS media URL.
-    private fun alternate(uri: Uri): Uri? {
-        if (uri.scheme != "https") return null
-        val host = CDN_HOST.matchEntire(uri.encodedAuthority ?: return null) ?: return null
-        val clusters = uri.getQueryParameter("mn")?.split(',') ?: return null
-        if (clusters.first() != host.groupValues[2]) return null
-        val next = clusters.drop(1).firstOrNull { it != clusters.first() && CLUSTER.matches(it) } ?: return null
-        return uri.buildUpon().authority("${host.groupValues[1]}---$next.googlevideo.com").build()
-    }
-
-    private fun IOException.isConnectionFailure() = (cause ?: this).let {
-        it is SocketTimeoutException || it is ConnectException ||
-            it is NoRouteToHostException || it is UnknownHostException
-    }
-
     private fun openRouted(upstream: DataSource, request: DataSpec): Long {
-        val backup = alternate(request.uri)
+        val backup = health.alternate(request.uri)
         val avoidPrimary = health.avoid(request.uri)
         val preferred = backup?.takeIf { avoidPrimary && !health.avoid(it) }
         val first = preferred?.let { request.withUri(it) } ?: request
@@ -106,7 +90,7 @@ class YoutubeStreamRefresh internal constructor(
             if (backup == null || Thread.currentThread().isInterrupted) throw error
             // A remembered alternate may reject this video's URL. Give the original
             // a chance, but don't treat HTTP responses as evidence of a dead host.
-            val unreachable = error.isConnectionFailure()
+            val unreachable = health.isConnectionFailure(error)
             if (!unreachable && !(preferred != null && error is InvalidResponseCodeException)) throw error
             upstream.close()
             val second = if (preferred != null) request else request.withUri(backup)
@@ -129,7 +113,7 @@ class YoutubeStreamRefresh internal constructor(
                 return openRouted(upstream, request)
             } catch (error: IOException) {
                 val forbidden = error is InvalidResponseCodeException && error.responseCode == HTTP_FORBIDDEN
-                if ((!forbidden && !error.isConnectionFailure()) || Thread.currentThread().isInterrupted) throw error
+                if ((!forbidden && !health.isConnectionFailure(error)) || Thread.currentThread().isInterrupted) throw error
                 upstream.close()
                 val fresh = refresh(key, request.uri) ?: throw error
                 // Retry once on the loader thread, preserving range, cache key and sample queues.
@@ -143,11 +127,6 @@ class YoutubeStreamRefresh internal constructor(
 
     private companion object {
         const val TAG = "YoutubeStreamRefresh"
-        val sharedHealth by lazy {
-            YoutubeCdnHealth(App.getApp().getSharedPreferences("youtube_cdn_health", Context.MODE_PRIVATE))
-        }
-        val CLUSTER = Regex("sn-[a-z0-9-]+")
-        val CDN_HOST = Regex("""(rr?[0-9]+)---($CLUSTER)\.googlevideo\.com""")
     }
 }
 
@@ -161,6 +140,22 @@ internal class YoutubeCdnHealth(
     private val failures = preferences?.all.orEmpty().mapNotNull { (host, value) ->
         (value as? Long)?.let { host to it }
     }.toMap().toMutableMap()
+
+    // YouTube lists the primary and alternate CDN clusters in mn. Keep the signed query
+    // intact, and only substitute a cluster advertised for this exact HTTPS media URL.
+    fun alternate(uri: Uri): Uri? {
+        if (uri.scheme != "https" || uri.path != "/videoplayback" || uri.getQueryParameter("sq") != null) return null
+        val host = CDN_HOST.matchEntire(uri.encodedAuthority ?: return null) ?: return null
+        val clusters = uri.getQueryParameter("mn")?.split(',') ?: return null
+        if (clusters.first() != host.groupValues[2]) return null
+        val next = clusters.drop(1).firstOrNull { it != clusters.first() && CLUSTER.matches(it) } ?: return null
+        return uri.buildUpon().authority("${host.groupValues[1]}---$next.googlevideo.com").build()
+    }
+
+    fun isConnectionFailure(error: IOException) = listOf(error, error.cause).any {
+        it is SocketTimeoutException || it is ConnectException ||
+            it is NoRouteToHostException || it is UnknownHostException
+    }
 
     @Synchronized
     fun avoid(uri: Uri): Boolean {
@@ -195,8 +190,13 @@ internal class YoutubeCdnHealth(
         editor.apply()
     }
 
-    private companion object {
-        const val COOLDOWN_MS = 15 * 60 * 1000L
-        const val MAX_HOSTS = 32
+    companion object {
+        val shared by lazy {
+            YoutubeCdnHealth(App.getApp().getSharedPreferences("youtube_cdn_health", Context.MODE_PRIVATE))
+        }
+        private val CLUSTER = Regex("sn-[a-z0-9-]+")
+        private val CDN_HOST = Regex("""(rr?[0-9]+)---($CLUSTER)\.googlevideo\.com""")
+        private const val COOLDOWN_MS = 15 * 60 * 1000L
+        private const val MAX_HOSTS = 32
     }
 }

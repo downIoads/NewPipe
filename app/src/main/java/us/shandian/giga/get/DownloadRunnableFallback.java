@@ -68,7 +68,7 @@ public class DownloadRunnableFallback extends Thread {
                 mConn.setRequestProperty("Range", "bytes=0-");
             }
 
-            mMission.establishConnection(mId, mConn);
+            mConn = mMission.establishConnection(mId, mConn);
 
             // check if the download can be resumed
             if (mConn.getResponseCode() == 416 && start > 0) {

@@ -463,7 +463,9 @@ public class DownloadManager {
 
             boolean flag = false;
             for (DownloadMission mission : mMissionsPending) {
-                if (mission.running || !mission.enqueued || mission.isFinished())
+                // Do not immediately restart a failed mission after it exhausted its retries.
+                // A manual retry or network change can resume it.
+                if (mission.running || !mission.enqueued || mission.isFinished() || mission.errCode != ERROR_NOTHING)
                     continue;
 
                 resumeMission(mission);

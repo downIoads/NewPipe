@@ -56,7 +56,13 @@ public class StoredDirectoryHelper {
         this.context = context;
 
         try {
-            this.context.getContentResolver().takePersistableUriPermission(path, PERMISSION_FLAGS);
+            final ContentResolver resolver = context.getContentResolver();
+            final boolean granted = resolver.getPersistedUriPermissions().stream()
+                    .anyMatch(grant -> grant.getUri().equals(path)
+                            && grant.isReadPermission() && grant.isWritePermission());
+            if (!granted) {
+                resolver.takePersistableUriPermission(path, PERMISSION_FLAGS);
+            }
         } catch (final Exception e) {
             throw new IOException(e);
         }

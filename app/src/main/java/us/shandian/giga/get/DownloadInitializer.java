@@ -8,9 +8,7 @@ import androidx.annotation.NonNull;
 import org.schabi.newpipe.streams.io.SharpStream;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
-import java.nio.channels.ClosedByInterruptException;
 
 import us.shandian.giga.util.Utility;
 
@@ -55,7 +53,7 @@ public class DownloadInitializer extends Thread {
 
                     for (int i = 0; i < mMission.urls.length && mMission.running; i++) {
                         mConn = mMission.openConnection(mMission.urls[i], true, 0, 0);
-                        mMission.establishConnection(mId, mConn);
+                        mConn = mMission.establishConnection(mId, mConn);
                         dispose();
 
                         if (Thread.interrupted()) return;
@@ -85,7 +83,7 @@ public class DownloadInitializer extends Thread {
                 } else {
                     // ask for the current resource length
                     mConn = mMission.openConnection(true, 0, 0);
-                    mMission.establishConnection(mId, mConn);
+                    mConn = mMission.establishConnection(mId, mConn);
                     dispose();
 
                     if (!mMission.running || Thread.interrupted()) return;
@@ -111,7 +109,7 @@ public class DownloadInitializer extends Thread {
                 } else {
                     // Open again
                     mConn = mMission.openConnection(true, mMission.length - 10, mMission.length);
-                    mMission.establishConnection(mId, mConn);
+                    mConn = mMission.establishConnection(mId, mConn);
                     dispose();
 
                     if (!mMission.running || Thread.interrupted()) return;
@@ -170,9 +168,9 @@ public class DownloadInitializer extends Thread {
 
                 mMission.running = false;
                 break;
-            } catch (InterruptedIOException | ClosedByInterruptException e) {
-                return;
             } catch (Exception e) {
+                // SocketTimeoutException is also an InterruptedIOException. Only an
+                // actual pause or interrupt should end this worker without notification.
                 if (!mMission.running || super.isInterrupted()) return;
 
                 if (e instanceof DownloadMission.HttpError && ((DownloadMission.HttpError) e).statusCode == ERROR_HTTP_FORBIDDEN) {
@@ -182,12 +180,12 @@ public class DownloadInitializer extends Thread {
                     return;
                 }
 
-                if (e instanceof IOException && e.getMessage().contains("Permission denied")) {
+                if (e instanceof IOException && String.valueOf(e.getMessage()).contains("Permission denied")) {
                     mMission.notifyError(DownloadMission.ERROR_PERMISSION_DENIED, e);
                     return;
                 }
 
-                if (retryCount++ > mMission.maxRetry) {
+                if (retryCount++ >= mMission.maxRetry) {
                     Log.e(TAG, "initializer failed", e);
                     mMission.notifyError(e);
                     return;
@@ -203,6 +201,6 @@ public class DownloadInitializer extends Thread {
     @Override
     public void interrupt() {
         super.interrupt();
-        if (mConn != null) dispose();
+        if (mConn != null) mConn.disconnect();
     }
 }

@@ -81,7 +81,7 @@ public class DownloadRunnable extends Thread {
 
             try {
                 mConn = mMission.openConnection(false, start, end);
-                mMission.establishConnection(mId, mConn);
+                mConn = mMission.establishConnection(mId, mConn);
 
                 // check if the download can be resumed
                 if (mConn.getResponseCode() == 416) {

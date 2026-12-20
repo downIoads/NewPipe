@@ -53,8 +53,12 @@ public class DownloadDialog extends DialogFragment {
     StreamInfo currentInfo;
     @State
     boolean audioOnly;
+    @State
+    boolean changingFolder;
 
     private DownloadStreams streams;
+    private Uri destination;
+    private AlertDialog folderChoices;
     private final ActivityResultLauncher<Intent> folderPicker = registerForActivityResult(
             new StartActivityForResult(), this::onFolderPicked);
 
@@ -98,16 +102,78 @@ public class DownloadDialog extends DialogFragment {
             return builder.setMessage(R.string.no_streams_available_download).create();
         }
 
-        return builder.setSingleChoiceItems(choices.toArray(new String[0]), -1, (dialog, index) -> {
+        final List<Uri> folders = DownloadFolders.available(context);
+        if (!folders.isEmpty()) {
+            destination = folders.get(0);
+            builder.setTitle(folderTitle(destination))
+                    .setNeutralButton(R.string.change_download_folder, null);
+        }
+        builder.setSingleChoiceItems(choices.toArray(new String[0]), -1, (dialog, index) -> {
             if (PermissionHelper.checkStoragePermissions(requireActivity(),
                     PermissionHelper.DOWNLOAD_DIALOG_REQUEST_CODE)) {
                 audioOnly = streams.video == null || index == 1;
-                NoFileManagerSafeGuard.launchSafe(folderPicker,
-                        StoredDirectoryHelper.getPicker(context), TAG, context);
+                changingFolder = false;
+                if (destination == null) {
+                    pickFolder();
+                } else {
+                    useFolder(destination, true);
+                }
             } else {
                 dismiss();
             }
-        }).create();
+        });
+        final AlertDialog result = builder.create();
+        if (destination != null) {
+            result.setOnShowListener(ignored -> result.getButton(AlertDialog.BUTTON_NEUTRAL)
+                    .setOnClickListener(view -> changeFolder()));
+        }
+        return result;
+    }
+
+    private String folderTitle(final Uri folder) {
+        return getString(R.string.download_to_folder, DownloadFolders.label(folder));
+    }
+
+    private void pickFolder() {
+        final Context context = requireContext();
+        NoFileManagerSafeGuard.launchSafe(folderPicker, StoredDirectoryHelper.getPicker(context),
+                TAG, context);
+    }
+
+    private void changeFolder() {
+        changingFolder = true;
+        final List<Uri> folders = new ArrayList<>(DownloadFolders.available(requireContext()));
+        folders.remove(destination);
+        if (folders.isEmpty()) {
+            pickFolder();
+            return;
+        }
+
+        final List<String> labels = new ArrayList<>();
+        for (final Uri folder : folders) {
+            labels.add(DownloadFolders.label(folder));
+        }
+        labels.add(getString(R.string.choose_another_download_folder));
+        folderChoices = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.change_download_folder)
+                .setItems(labels.toArray(new String[0]), (dialog, index) -> {
+                    if (index == folders.size()) {
+                        pickFolder();
+                    } else {
+                        useFolder(folders.get(index), true);
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (folderChoices != null) {
+            folderChoices.dismiss();
+            folderChoices = null;
+        }
+        super.onDestroyView();
     }
 
     static String outputName(final String title, final boolean audio) {
@@ -135,6 +201,11 @@ public class DownloadDialog extends DialogFragment {
             folder = Uri.fromFile(Utils.getFileForUri(folder));
         }
 
+        useFolder(folder, false);
+    }
+
+    private void useFolder(final Uri folder, final boolean remembered) {
+        final Context context = requireContext();
         final String title = FilenameUtils.createFilename(context, currentInfo.getName()).trim();
         final String name = outputName(title.isEmpty()
                 ? getString(R.string.download_dialog_title) : title, audioOnly);
@@ -142,17 +213,30 @@ public class DownloadDialog extends DialogFragment {
         try {
             final StoredDirectoryHelper directory = new StoredDirectoryHelper(context, folder,
                     audioOnly ? DownloadManager.TAG_AUDIO : DownloadManager.TAG_VIDEO);
+            if (!directory.canWrite()) {
+                throw new IOException("Folder is no longer writable");
+            }
+            if (changingFolder) {
+                destination = folder;
+                DownloadFolders.remember(context, folder);
+                requireDialog().setTitle(folderTitle(folder));
+                return;
+            }
             storage = directory.createUniqueFile(name,
                     audioOnly ? "audio/mpeg" : "video/x-matroska");
             if (storage == null || !storage.canWrite()) {
                 throw new IOException("Cannot create writable download");
             }
-        } catch (final IOException | SecurityException error) {
+        } catch (final IOException | SecurityException | IllegalArgumentException error) {
             Log.e(TAG, "Cannot create download in chosen folder", error);
-            Toast.makeText(context, R.string.error_file_creation, Toast.LENGTH_LONG).show();
+            if (remembered) {
+                pickFolder();
+            } else {
+                Toast.makeText(context, R.string.error_file_creation, Toast.LENGTH_LONG).show();
+            }
             return;
         }
-
+        DownloadFolders.remember(context, folder);
         final Stream primary = audioOnly ? streams.audio : streams.video;
         final ArrayList<MissionRecoveryInfo> recovery = new ArrayList<>();
         recovery.add(new MissionRecoveryInfo(primary));
