@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import us.shandian.giga.get.DownloadMission;
 import us.shandian.giga.io.FileStream;
 import us.shandian.giga.io.FileStreamSAF;
 
@@ -78,24 +79,15 @@ public class StoredFileHelper implements Serializable {
     }
 
     StoredFileHelper(@Nullable final Context context, final DocumentFile tree,
-                     final String filename, final String mime, final boolean safe)
+                     final String filename, final String mime)
             throws IOException {
         this.docTree = tree;
         this.context = context;
 
-        final DocumentFile res;
-
-        if (safe) {
-            // no conflicts (the filename is not in use)
-            res = this.docTree.createFile(mime, filename);
-            if (res == null) {
-                throw new IOException("Cannot create the file");
-            }
-        } else {
-            res = createSAF(context, mime, filename);
+        this.docFile = tree.createFile(mime, filename);
+        if (docFile == null) {
+            throw new IOException("Cannot create the file");
         }
-
-        this.docFile = res;
 
         this.source = docFile.getUri().toString();
         this.sourceTree = docTree.getUri().toString();
@@ -104,14 +96,10 @@ public class StoredFileHelper implements Serializable {
         this.srcType = this.docFile.getType();
     }
 
-    StoredFileHelper(final Path location, final String filename, final String mime,
-                     final boolean safe)
+    StoredFileHelper(final Path location, final String filename, final String mime)
             throws IOException {
         ioPath = location.resolve(filename);
 
-        if (!safe) {
-            Files.deleteIfExists(ioPath);
-        }
         Files.createFile(ioPath);
 
         source = Uri.fromFile(ioPath.toFile()).toString();
@@ -240,7 +228,14 @@ public class StoredFileHelper implements Serializable {
         }
     }
 
-    public boolean delete() {
+    public static boolean deletePartialFile(@NonNull final DownloadMission mission) {
+        if (mission.isFinished()) {
+            return false;
+        }
+        return mission.storage == null || mission.storage.delete();
+    }
+
+    private boolean delete() {
         if (source == null) {
             return true;
         }
@@ -347,15 +342,13 @@ public class StoredFileHelper implements Serializable {
             if (!docTree.canRead() || !docTree.canWrite()) {
                 return false;
             }
-            try {
-                docFile = createSAF(context, srcType, srcName);
-                if (docFile.getName() == null) {
-                    return false;
-                }
-                result = true;
-            } catch (final IOException e) {
+            final DocumentFile created = docTree.createFile(
+                    srcType == null ? DEFAULT_MIME : srcType, srcName);
+            if (created == null || created.getName() == null) {
                 return false;
             }
+            docFile = created;
+            result = true;
         }
 
         if (result) {
@@ -445,28 +438,6 @@ public class StoredFileHelper implements Serializable {
                 throw new IOException(e);
             }
         }
-    }
-
-    @NonNull
-    private DocumentFile createSAF(@Nullable final Context ctx, final String mime,
-                                   final String filename) throws IOException {
-        DocumentFile res = StoredDirectoryHelper.findFileSAFHelper(ctx, docTree, filename);
-
-        if (res != null && res.exists() && res.isDirectory()) {
-            if (!res.delete()) {
-                throw new IOException("Directory with the same name found but cannot delete");
-            }
-            res = null;
-        }
-
-        if (res == null) {
-            res = this.docTree.createFile(srcType == null ? DEFAULT_MIME : mime, filename);
-            if (res == null) {
-                throw new IOException("Cannot create the file");
-            }
-        }
-
-        return res;
     }
 
     private String getLowerCase(final String str) {

@@ -24,7 +24,6 @@ import android.annotation.SuppressLint;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -63,7 +62,6 @@ import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
-import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
 
@@ -71,7 +69,6 @@ import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.Date;
 import java.util.Locale;
 import java.text.DateFormat;
@@ -86,7 +83,6 @@ import us.shandian.giga.get.Mission;
 import us.shandian.giga.get.MissionRecoveryInfo;
 import us.shandian.giga.service.DownloadManager;
 import us.shandian.giga.service.DownloadManagerService;
-import us.shandian.giga.ui.common.Deleter;
 import us.shandian.giga.ui.common.ProgressDrawable;
 import us.shandian.giga.util.Utility;
 
@@ -97,26 +93,24 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
     private static final String UNDEFINED_ETA = "--:--";
 
     private static final String UPDATER = "updater";
-    private static final String DELETE = "deleteFinishedDownloads";
 
     private static final int HASH_NOTIFICATION_ID = 123790;
 
     private final Context mContext;
     private final LayoutInflater mInflater;
     private final DownloadManager mDownloadManager;
-    private final Deleter mDeleter;
+    private final View mRoot;
+    private DownloadMission pendingDiscard;
+    private Snackbar discardSnackbar;
+    private final Runnable commitDiscard = () -> finishDiscard(true);
     private int mLayout;
     private final DownloadManager.MissionIterator mIterator;
     private final ArrayList<ViewHolderItem> mPendingDownloadsItems = new ArrayList<>();
     private final Handler mHandler;
-    private MenuItem mClear;
     private MenuItem mStartButton;
     private MenuItem mPauseButton;
     private final View mEmptyMessage;
     private RecoverHelper mRecover;
-    private final View mView;
-    private final ArrayList<Mission> mHidden;
-    private Snackbar mSnackbar;
 
     private final CompositeDisposable compositeDisposable = new CompositeDisposable();
 
@@ -133,11 +127,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
 
         mIterator = downloadManager.getIterator();
 
-        mDeleter = new Deleter(root, mContext, this, mDownloadManager, mIterator, mHandler);
-
-        mView = root;
-
-        mHidden = new ArrayList<>();
+        mRoot = root;
 
         checkEmptyMessageVisibility();
         onResume();
@@ -186,7 +176,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 str = R.string.missions_header_pending;
             } else {
                 str = R.string.missions_header_finished;
-                if (mClear != null) mClear.setVisible(true);
             }
 
             ((ViewHolderHeader) view).header.setText(str);
@@ -579,52 +568,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                         request.toString(), service, reason));
     }
 
-    public void clearFinishedDownloads(boolean delete) {
-        if (delete && mIterator.hasFinishedMissions() && mHidden.isEmpty()) {
-            for (int i = 0; i < mIterator.getOldListSize(); i++) {
-                FinishedMission mission = mIterator.getItem(i).mission instanceof FinishedMission ? (FinishedMission) mIterator.getItem(i).mission : null;
-                if (mission != null) {
-                    mIterator.hide(mission);
-                    mHidden.add(mission);
-                }
-            }
-            applyChanges();
-
-            String msg = Localization.deletedDownloadCount(mContext, mHidden.size());
-            mSnackbar = Snackbar.make(mView, msg, Snackbar.LENGTH_INDEFINITE);
-            mSnackbar.setAction(R.string.undo, s -> {
-                Iterator<Mission> i = mHidden.iterator();
-                while (i.hasNext()) {
-                    mIterator.unHide(i.next());
-                    i.remove();
-                }
-                applyChanges();
-                mHandler.removeCallbacksAndMessages(DELETE);
-            });
-            mSnackbar.setActionTextColor(Color.YELLOW);
-            mSnackbar.show();
-
-            HandlerCompat.postDelayed(mHandler, this::deleteFinishedDownloads, DELETE, 5000);
-        } else if (!delete) {
-            mDownloadManager.forgetFinishedDownloads();
-            applyChanges();
-        }
-    }
-
-    private void deleteFinishedDownloads() {
-        if (mSnackbar != null) mSnackbar.dismiss();
-
-        Iterator<Mission> i = mHidden.iterator();
-        while (i.hasNext()) {
-            Mission mission = i.next();
-            if (mission != null) {
-                mDownloadManager.deleteMission(mission, true);
-                mContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, mission.storage.getUri()));
-            }
-            i.remove();
-        }
-    }
-
     private boolean handlePopupItem(@NonNull ViewHolderItem h, @NonNull MenuItem option) {
         if (h.item == null) return true;
 
@@ -660,6 +603,16 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                             recoverMission(mission);
                     }
                     return true;
+                case R.id.discard_download:
+                    if (mission.canDiscard()) {
+                        finishDiscard(true);
+                        pendingDiscard = mission;
+                        mIterator.setHidden(mission);
+                        applyChanges();
+                        checkMasterButtonsVisibility();
+                        showDiscardUndo();
+                    }
+                    return true;
                 case R.id.cancel:
                     mission.psContinue(false);
                     return false;
@@ -670,27 +623,10 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             case R.id.menu_item_share:
                 shareFile(h.item.mission);
                 return true;
-            case R.id.delete:
-                // delete the entry and the file
-                mDeleter.append(h.item.mission, true);
-                applyChanges();
-                checkMasterButtonsVisibility();
-                return true;
-            case R.id.delete_entry:
-                // just delete the entry
-                mDeleter.append(h.item.mission, false);
-                applyChanges();
-                checkMasterButtonsVisibility();
-                return true;
             case R.id.md5:
             case R.id.sha1:
                 final StoredFileHelper storage = h.item.mission.storage;
-                if (!storage.existsAsFile()) {
-                    Toast.makeText(mContext, R.string.missing_file, Toast.LENGTH_SHORT).show();
-                    mDeleter.append(h.item.mission, true);
-                    applyChanges();
-                    return true;
-                }
+                if (checkInvalidFile(h.item.mission)) return true;
                 final NotificationManager notificationManager
                         = ContextCompat.getSystemService(mContext, NotificationManager.class);
                 final NotificationCompat.Builder progressNotificationBuilder
@@ -737,7 +673,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         mIterator.end();
 
         checkEmptyMessageVisibility();
-        if (mClear != null) mClear.setVisible(mIterator.hasFinishedMissions());
     }
 
     public void forceUpdate() {
@@ -753,13 +688,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
 
     public void setLinear(boolean isLinear) {
         mLayout = isLinear ? R.layout.mission_item_linear : R.layout.mission_item;
-    }
-
-    public void setClearButton(MenuItem clearButton) {
-        if (mClear == null)
-            clearButton.setVisible(mIterator.hasFinishedMissions());
-
-        mClear = clearButton;
     }
 
     public void setMasterButtons(MenuItem startButton, MenuItem pauseButton) {
@@ -796,18 +724,48 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         }
     }
 
+    private void showDiscardUndo() {
+        if (pendingDiscard == null || discardSnackbar != null) return;
+
+        DownloadMission mission = pendingDiscard;
+        String message = mContext.getString(R.string.file_deleted) + ":\n" + mission.storage.getName();
+        discardSnackbar = Snackbar.make(mRoot, message, Snackbar.LENGTH_INDEFINITE)
+                .setAction(R.string.undo, view -> {
+                    if (pendingDiscard == mission) finishDiscard(false);
+                });
+        discardSnackbar.show();
+        mHandler.postDelayed(commitDiscard, 5000);
+    }
+
+    private void dismissDiscardUndo() {
+        mHandler.removeCallbacks(commitDiscard);
+        if (discardSnackbar != null) discardSnackbar.dismiss();
+        discardSnackbar = null;
+    }
+
+    private void finishDiscard(boolean commit) {
+        if (pendingDiscard == null) return;
+
+        dismissDiscardUndo();
+        if (commit) mDownloadManager.discardPendingMission(pendingDiscard);
+        pendingDiscard = null;
+        mIterator.setHidden(null);
+        applyChanges();
+        checkMasterButtonsVisibility();
+    }
+
     public void onDestroy() {
         compositeDisposable.dispose();
-        mDeleter.dispose();
+        finishDiscard(true);
     }
 
     public void onResume() {
-        mDeleter.resume();
+        showDiscardUndo();
         HandlerCompat.postDelayed(mHandler, this::updater, UPDATER, 0);
     }
 
     public void onPaused() {
-        mDeleter.pause();
+        dismissDiscardUndo();
         mHandler.removeCallbacksAndMessages(UPDATER);
     }
 
@@ -863,7 +821,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         MenuItem open;
         MenuItem queue;
         MenuItem showError;
-        MenuItem delete;
+        MenuItem discard;
         MenuItem source;
         MenuItem checksum;
 
@@ -899,7 +857,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             open = menu.findItem(R.id.menu_item_share);
             queue = menu.findItem(R.id.queue);
             showError = menu.findItem(R.id.error_message_view);
-            delete = menu.findItem(R.id.delete);
+            discard = menu.findItem(R.id.discard_download);
             source = menu.findItem(R.id.source);
             checksum = menu.findItem(R.id.checksum);
 
@@ -925,16 +883,15 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             open.setVisible(false);
             queue.setVisible(false);
             showError.setVisible(false);
-            delete.setVisible(false);
             source.setVisible(false);
             checksum.setVisible(false);
 
             DownloadMission mission = item.mission instanceof DownloadMission ? (DownloadMission) item.mission : null;
 
+            discard.setVisible(mission != null && mission.canDiscard());
             if (mission != null) {
                 if (mission.hasInvalidStorage()) {
                     retry.setVisible(true);
-                    delete.setVisible(true);
                     showError.setVisible(true);
                 } else if (mission.isPsRunning()) {
                     switch (mission.errCode) {
@@ -955,8 +912,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
 
                         queue.setChecked(mission.enqueued);
 
-                        delete.setVisible(true);
-
                         boolean flag = !mission.isPsFailed() && mission.urls.length > 0;
                         start.setVisible(flag);
                         queue.setVisible(flag);
@@ -964,7 +919,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 }
             } else {
                 open.setVisible(true);
-                delete.setVisible(true);
                 checksum.setVisible(true);
             }
 

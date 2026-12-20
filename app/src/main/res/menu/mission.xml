@@ -26,12 +26,9 @@
         android:title="@string/share" />
 
     <item
-        android:id="@+id/delete"
-        android:title="@string/delete_file" />
-
-    <item
-        android:id="@+id/delete_entry"
-        android:title="@string/delete_entry" />
+        android:id="@+id/discard_download"
+        android:title="@string/discard_unfinished_download"
+        android:visible="false" />
 
     <item
         android:id="@+id/error_message_view"

@@ -8,7 +8,6 @@ import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.IBinder;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -21,7 +20,6 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -31,12 +29,11 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.nononsenseapps.filepicker.Utils;
 
 import org.schabi.newpipe.R;
-import org.schabi.newpipe.settings.NewPipeSettings;
 import org.schabi.newpipe.streams.io.NoFileManagerSafeGuard;
+import org.schabi.newpipe.streams.io.StoredDirectoryHelper;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
 import org.schabi.newpipe.util.FilePickerActivityHelper;
 
-import java.io.File;
 import java.io.IOException;
 
 import us.shandian.giga.get.DownloadMission;
@@ -53,7 +50,6 @@ public class MissionsFragment extends Fragment {
     private SharedPreferences mPrefs;
     private boolean mLinear;
     private MenuItem mSwitch;
-    private MenuItem mClear = null;
     private MenuItem mStart = null;
     private MenuItem mPause = null;
 
@@ -67,9 +63,9 @@ public class MissionsFragment extends Fragment {
     private DownloadManagerBinder mBinder;
     private boolean mForceUpdate;
 
-    private DownloadMission unsafeMissionTarget = null;
-    private final ActivityResultLauncher<Intent> requestDownloadSaveAsLauncher =
-            registerForActivityResult(new StartActivityForResult(), this::requestDownloadSaveAsResult);
+    private DownloadMission missionToRecover = null;
+    private final ActivityResultLauncher<Intent> requestRecoveryFolderLauncher =
+            registerForActivityResult(new StartActivityForResult(), this::requestRecoveryFolderResult);
     private final ServiceConnection mConnection = new ServiceConnection() {
 
         @Override
@@ -175,7 +171,6 @@ public class MissionsFragment extends Fragment {
     @Override
     public void onPrepareOptionsMenu(Menu menu) {
         mSwitch = menu.findItem(R.id.switch_mode);
-        mClear = menu.findItem(R.id.clear_list);
         mStart = menu.findItem(R.id.start_downloads);
         mPause = menu.findItem(R.id.pause_downloads);
 
@@ -191,9 +186,6 @@ public class MissionsFragment extends Fragment {
                 mLinear = !mLinear;
                 updateList();
                 return true;
-            case R.id.clear_list:
-                showClearDownloadHistoryPrompt();
-                return true;
             case R.id.start_downloads:
                 mBinder.getDownloadManager().startAllMissions();
                 return true;
@@ -203,30 +195,6 @@ public class MissionsFragment extends Fragment {
             default:
                 return super.onOptionsItemSelected(item);
         }
-    }
-
-    public void showClearDownloadHistoryPrompt() {
-        // ask the user whether he wants to just clear history or instead delete files on disk
-        new AlertDialog.Builder(mContext)
-                .setTitle(R.string.clear_download_history)
-                .setMessage(R.string.confirm_prompt)
-                // Intentionally misusing buttons' purpose in order to achieve good order
-                .setNegativeButton(R.string.clear_download_history, (dialog, which) ->
-                        mAdapter.clearFinishedDownloads(false))
-                .setNeutralButton(R.string.cancel, null)
-                .setPositiveButton(R.string.delete_downloaded_files, (dialog, which) ->
-                        showDeleteDownloadedFilesConfirmationPrompt())
-                .show();
-    }
-
-    public void showDeleteDownloadedFilesConfirmationPrompt() {
-        // make sure the user confirms once more before deleting files on disk
-        new AlertDialog.Builder(mContext)
-                .setTitle(R.string.delete_downloaded_files_confirm)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.ok, (dialog, which) ->
-                        mAdapter.clearFinishedDownloads(true))
-                .show();
     }
 
     private void updateList() {
@@ -254,32 +222,17 @@ public class MissionsFragment extends Fragment {
     }
 
     private void setAdapterButtons() {
-        if (mClear == null || mStart == null || mPause == null) return;
+        if (mStart == null || mPause == null) return;
 
-        mAdapter.setClearButton(mClear);
         mAdapter.setMasterButtons(mStart, mPause);
     }
 
     private void recoverMission(@NonNull DownloadMission mission) {
-        unsafeMissionTarget = mission;
-
-        final Uri initialPath;
-        if (NewPipeSettings.useStorageAccessFramework(mContext)) {
-            initialPath = null;
-        } else {
-            final File initialSavePath;
-            if (DownloadManager.TAG_AUDIO.equals(mission.storage.getType())) {
-                initialSavePath = NewPipeSettings.getDir(Environment.DIRECTORY_MUSIC);
-            } else {
-                initialSavePath = NewPipeSettings.getDir(Environment.DIRECTORY_MOVIES);
-            }
-            initialPath = Uri.parse(initialSavePath.getAbsolutePath());
-        }
+        missionToRecover = mission;
 
         NoFileManagerSafeGuard.launchSafe(
-                requestDownloadSaveAsLauncher,
-                StoredFileHelper.getNewPicker(mContext, mission.storage.getName(),
-                        mission.storage.getType(), initialPath),
+                requestRecoveryFolderLauncher,
+                StoredDirectoryHelper.getPicker(mContext),
                 TAG,
                 mContext
         );
@@ -316,25 +269,27 @@ public class MissionsFragment extends Fragment {
         if (mBinder != null) mBinder.enableNotifications(true);
     }
 
-    private void requestDownloadSaveAsResult(final ActivityResult result) {
-        if (result.getResultCode() != Activity.RESULT_OK) {
-            return;
-        }
-
-        if (unsafeMissionTarget == null || result.getData() == null) {
-            return;
-        }
+    private void requestRecoveryFolderResult(final ActivityResult result) {
+        DownloadMission mission = missionToRecover;
+        missionToRecover = null;
+        if (result.getResultCode() != Activity.RESULT_OK || mission == null
+                || mission.isFinished() || result.getData() == null) return;
 
         try {
-            Uri fileUri = result.getData().getData();
-            if (fileUri.getAuthority() != null && FilePickerActivityHelper.isOwnFileUri(mContext, fileUri)) {
-                fileUri = Uri.fromFile(Utils.getFileForUri(fileUri));
+            Uri folder = result.getData().getData();
+            if (folder == null) return;
+            if (FilePickerActivityHelper.isOwnFileUri(mContext, folder)) {
+                folder = Uri.fromFile(Utils.getFileForUri(folder));
             }
 
-            String tag = unsafeMissionTarget.storage.getTag();
-            unsafeMissionTarget.storage = new StoredFileHelper(mContext, null, fileUri, tag);
-            mAdapter.recoverMission(unsafeMissionTarget);
-        } catch (IOException e) {
+            StoredDirectoryHelper directory = new StoredDirectoryHelper(mContext, folder,
+                    mission.storage.getTag());
+            StoredFileHelper target = directory.createUniqueFile(mission.storage.getName(),
+                    mission.storage.getType());
+            if (target == null) throw new IOException("Cannot create download file");
+            mission.storage = target;
+            mAdapter.recoverMission(mission);
+        } catch (IOException | SecurityException | IllegalArgumentException e) {
             Toast.makeText(mContext, R.string.general_error, Toast.LENGTH_LONG).show();
         }
     }

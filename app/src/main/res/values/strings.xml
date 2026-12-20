@@ -355,6 +355,7 @@
     <string name="pause">Pause</string>
     <string name="create">Create</string>
     <string name="delete">Delete</string>
+    <string name="discard_unfinished_download">Discard unfinished download</string>
     <string name="delete_file">Delete file</string>
     <string name="delete_entry">Delete entry</string>
     <string name="checksum">Checksum</string>

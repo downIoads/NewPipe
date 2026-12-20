@@ -259,12 +259,6 @@ public final class Localization {
                 downloadCount, shortCount(context, downloadCount));
     }
 
-    public static String deletedDownloadCount(@NonNull final Context context,
-                                              final int deletedCount) {
-        return getQuantity(context, R.plurals.deleted_downloads_toast, 0,
-                deletedCount, shortCount(context, deletedCount));
-    }
-
     public static String replyCount(@NonNull final Context context, final int replyCount) {
         return getQuantity(context, R.plurals.replies, 0, replyCount,
                 String.valueOf(replyCount));

@@ -128,6 +128,45 @@ public class MediaDownloadTest {
         assertEquals(1, original.length());
     }
 
+    @Test
+    public void staleDiscardCannotRemoveCompletedDownload() throws Exception {
+        final File file = folder.newFile("finished.mp3");
+        Files.write(file.toPath(), new byte[]{42});
+        final StoredFileHelper storage = new StoredFileHelper(context, null,
+                Uri.fromFile(file), "audio");
+        final DownloadMission mission = new DownloadMission(new String[]{"test"},
+                storage, 'a', null);
+        assertTrue(mission.canDiscard());
+
+        // A discard scheduled before completion may run after the undo timeout.
+        mission.current = mission.urls.length;
+        assertFalse(mission.canDiscard());
+        mission.discardPartialDownload();
+        assertFalse(StoredFileHelper.deletePartialFile(mission));
+        assertEquals(1, file.length());
+    }
+
+    @Test
+    public void onlyStoppedPartialDownloadsCanBeDiscarded() throws Exception {
+        final File file = folder.newFile("partial.mkv");
+        final StoredFileHelper storage = new StoredFileHelper(context, null,
+                Uri.fromFile(file), "video");
+        final DownloadMission mission = new DownloadMission(new String[]{"test"},
+                storage, 'v', null);
+        final File metadata = folder.newFile("metadata");
+        mission.metadata = metadata;
+        mission.mHandler = new Handler(Looper.getMainLooper());
+        mission.running = true;
+        mission.discardPartialDownload();
+        assertTrue(file.exists());
+        assertTrue(metadata.exists());
+
+        mission.running = false;
+        mission.discardPartialDownload();
+        assertFalse(file.exists());
+        assertFalse(metadata.exists());
+    }
+
     private void generate(final String source, final String codec, final File target) {
         final var result = FFmpegKit.executeWithArguments(new String[]{"-y", "-loglevel", "error",
                 "-f", "lavfi", "-i", source, "-c", codec, target.getPath()});

@@ -74,33 +74,28 @@ public class StoredDirectoryHelper {
         }
     }
 
-    public StoredFileHelper createFile(final String filename, final String mime) {
-        return createFile(filename, mime, false);
-    }
-
     public StoredFileHelper createUniqueFile(final String name, final String mime) {
         // A fresh SAF document gets a unique name from the provider. Never look up and
         // reuse a matching document, since that could overwrite an unrelated file.
         if (docTree != null) {
-            return createFile(name, mime, true);
+            return createFile(name, mime);
         }
         final String[] parts = splitFilename(name);
         String candidate = name;
         for (int i = 1; Files.exists(ioTree.resolve(candidate)); i++) {
             candidate = makeFileName(parts[0], i, parts[1]);
         }
-        return createFile(candidate, mime, true);
+        return createFile(candidate, mime);
     }
 
-    private StoredFileHelper createFile(final String filename, final String mime,
-                                        final boolean safe) {
+    private StoredFileHelper createFile(final String filename, final String mime) {
         final StoredFileHelper storage;
 
         try {
             if (docTree == null) {
-                storage = new StoredFileHelper(ioTree, filename, mime, safe);
+                storage = new StoredFileHelper(ioTree, filename, mime);
             } else {
-                storage = new StoredFileHelper(context, docTree, filename, mime, safe);
+                storage = new StoredFileHelper(context, docTree, filename, mime);
             }
         } catch (final IOException e) {
             return null;

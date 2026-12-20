@@ -39,21 +39,6 @@ public abstract class Mission implements Serializable {
      */
     public StoredFileHelper storage;
 
-    /**
-     * Delete the downloaded file
-     *
-     * @return {@code true] if and only if the file is successfully deleted, otherwise, {@code false}
-     */
-    public boolean delete() {
-        if (storage != null) return storage.delete();
-        return true;
-    }
-
-    /**
-     * Indicate if this mission is deleted whatever is stored
-     */
-    public transient boolean deleted = false;
-
     @NonNull
     @Override
     public String toString() {

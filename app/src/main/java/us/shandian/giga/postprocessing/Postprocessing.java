@@ -7,6 +7,7 @@ import androidx.annotation.NonNull;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.streams.io.SharpStream;
+import org.schabi.newpipe.streams.io.StoredFileHelper;
 
 import java.io.File;
 import java.io.IOException;
@@ -223,7 +224,7 @@ public abstract class Postprocessing implements Serializable {
             mission.errObject = new RuntimeException("post-processing algorithm returned " + result);
         }
 
-        if (result != OK_RESULT && worksOnSameFile) mission.storage.delete();
+        if (result != OK_RESULT && worksOnSameFile) StoredFileHelper.deletePartialFile(mission);
 
         this.mission = null;
     }

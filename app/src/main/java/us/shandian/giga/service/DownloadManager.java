@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.List;
 
 import us.shandian.giga.get.DownloadMission;
 import us.shandian.giga.get.FinishedMission;
@@ -188,10 +187,16 @@ public class DownloadManager {
                 exists = false;
             }
 
+            // Stale metadata must never let a retry or discard touch a completed file.
+            if (exists && mMissionsFinished.stream().anyMatch(done -> done.storage.equals(mis.storage))) {
+                sub.delete();
+                continue;
+            }
+
             if (mis.isPsRunning()) {
                 if (mis.psAlgorithm.worksOnSameFile) {
                     // Incomplete post-processing results in a corrupted download file
-                    if (exists && mis.storage.isDirect() && !mis.storage.delete())
+                    if (exists && mis.storage.isDirect() && !StoredFileHelper.deletePartialFile(mis))
                         Log.w(TAG, "Unable to delete incomplete download file: " + sub.getPath());
                 }
 
@@ -284,36 +289,11 @@ public class DownloadManager {
         }
     }
 
-    public void deleteMission(Mission mission, boolean alsoDeleteFile) {
-        synchronized (this) {
-            if (mission instanceof DownloadMission) {
-                mMissionsPending.remove(mission);
-            } else if (mission instanceof FinishedMission) {
-                mMissionsFinished.remove(mission);
-                mFinishedMissionStore.deleteMission(mission);
-            }
+    public synchronized void discardPendingMission(DownloadMission mission) {
+        // The download may have resumed or finished during the undo timeout.
+        if (!mission.canDiscard() || !mMissionsPending.remove(mission)) return;
 
-            if (alsoDeleteFile) {
-                mission.delete();
-            }
-        }
-    }
-
-    public void forgetMission(StoredFileHelper storage) {
-        synchronized (this) {
-            Mission mission = getAnyMission(storage);
-            if (mission == null) return;
-
-            if (mission instanceof DownloadMission) {
-                mMissionsPending.remove(mission);
-            } else if (mission instanceof FinishedMission) {
-                mMissionsFinished.remove(mission);
-                mFinishedMissionStore.deleteMission(mission);
-            }
-
-            mission.storage = null;
-            mission.delete();
-        }
+        mission.discardPartialDownload();
     }
 
     public void tryRecover(DownloadMission mission) {
@@ -330,7 +310,7 @@ public class DownloadManager {
         if (mainStorage == null) return;
 
         // if the user has changed the save path before this download, the original save path will be lost
-        StoredFileHelper newStorage = mainStorage.createFile(mission.storage.getName(), mission.storage.getType());
+        StoredFileHelper newStorage = mainStorage.createUniqueFile(mission.storage.getName(), mission.storage.getType());
 
         if (newStorage != null) mission.storage = newStorage;
     }
@@ -381,18 +361,6 @@ public class DownloadManager {
         }
 
         return -1;
-    }
-
-    private Mission getAnyMission(StoredFileHelper storage) {
-        synchronized (this) {
-            Mission mission = getPendingMission(storage);
-            if (mission != null) return mission;
-
-            int idx = getFinishedMissionIndex(storage);
-            if (idx >= 0) return mMissionsFinished.get(idx);
-        }
-
-        return null;
     }
 
     int getRunningMissionsCount() {
@@ -484,18 +452,6 @@ public class DownloadManager {
         return new MissionIterator();
     }
 
-    /**
-     * Forget all finished downloads, but, doesn't delete any file
-     */
-    public void forgetFinishedDownloads() {
-        synchronized (this) {
-            for (FinishedMission mission : mMissionsFinished) {
-                mFinishedMissionStore.deleteMission(mission);
-            }
-            mMissionsFinished.clear();
-        }
-    }
-
     private boolean canDownloadInCurrentNetwork() {
         if (mLastNetworkStatus == NetworkState.Unavailable) return false;
         return !(mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating);
@@ -531,15 +487,6 @@ public class DownloadManager {
         synchronized (this) {
             for (DownloadMission mission : mMissionsPending) mission.maxRetry = mPrefMaxRetry;
         }
-    }
-
-    public boolean canRecoverMission(DownloadMission mission) {
-        if (mission == null) return false;
-
-        // Can recover missions with progress lost or storage issues
-        return mission.errCode == ERROR_PROGRESS_LOST ||
-                mission.storage == null ||
-                !mission.storage.existsAsFile();
     }
 
     public MissionState checkForExistingMission(StoredFileHelper storage) {
@@ -598,29 +545,18 @@ public class DownloadManager {
 
         ArrayList<Object> snapshot;
         ArrayList<Object> current;
-        ArrayList<Mission> hidden;
-
-        boolean hasFinished = false;
+        private DownloadMission hidden;
 
         private MissionIterator() {
-            hidden = new ArrayList<>(2);
             current = null;
             snapshot = getSpecialItems();
         }
 
         private ArrayList<Object> getSpecialItems() {
             synchronized (DownloadManager.this) {
-                ArrayList<Mission> pending = new ArrayList<>(mMissionsPending);
-                ArrayList<Mission> finished = new ArrayList<>(mMissionsFinished);
-                List<Mission> remove = new ArrayList<>(hidden);
-
-                // Don't hide recoverable missions
-                remove.removeIf(mission -> {
-                    if (mission instanceof DownloadMission dm && canRecoverMission(dm)) {
-                        return false; // Don't remove recoverable missions
-                    }
-                    return pending.remove(mission) || finished.remove(mission);
-                });
+                ArrayList<DownloadMission> pending = new ArrayList<>(mMissionsPending);
+                if (hidden != null) pending.remove(hidden);
+                ArrayList<FinishedMission> finished = mMissionsFinished;
 
                 int fakeTotal = pending.size();
                 if (fakeTotal > 0) fakeTotal++;
@@ -637,8 +573,6 @@ public class DownloadManager {
                     list.add(FINISHED);
                     list.addAll(finished);
                 }
-
-                hasFinished = finished.size() > 0;
 
                 return list;
             }
@@ -672,16 +606,8 @@ public class DownloadManager {
             current = null;
         }
 
-        public void hide(Mission mission) {
-            hidden.add(mission);
-        }
-
-        public void unHide(Mission mission) {
-            hidden.remove(mission);
-        }
-
-        public boolean hasFinishedMissions() {
-            return hasFinished;
+        public void setHidden(DownloadMission mission) {
+            hidden = mission;
         }
 
         /**
@@ -697,7 +623,7 @@ public class DownloadManager {
 
             synchronized (DownloadManager.this) {
                 for (DownloadMission mission : mMissionsPending) {
-                    if (hidden.contains(mission) || mission.isCorrupt())
+                    if (hidden == mission || mission.isCorrupt())
                         continue;
 
                     if (mission.running)

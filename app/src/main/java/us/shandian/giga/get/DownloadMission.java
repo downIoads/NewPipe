@@ -524,21 +524,18 @@ public class DownloadMission extends Mission {
         writeThisToFile();
     }
 
-    /**
-     * Removes the downloaded file and the meta file
-     */
-    @Override
-    public boolean delete() {
-        if (psAlgorithm != null) psAlgorithm.cleanupTemporalDir();
-
-        notify(DownloadManagerService.MESSAGE_DELETED);
-
-        boolean res = deleteThisFromFile();
-
-        if (!super.delete()) return false;
-        return res;
+    public boolean canDiscard() {
+        return !running && !isPsRunning() && !isFinished();
     }
 
+    public void discardPartialDownload() {
+        if (!canDiscard()) return;
+
+        if (psAlgorithm != null) psAlgorithm.cleanupTemporalDir();
+        deleteThisFromFile();
+        StoredFileHelper.deletePartialFile(this);
+        notify(DownloadManagerService.MESSAGE_DELETED);
+    }
 
     /**
      * Resets the mission state
